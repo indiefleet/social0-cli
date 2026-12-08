@@ -2,9 +2,9 @@
 
 Guidance for AI agents (and humans) using the Social0 CLI.
 
-> **Prefer the CLI when you have a shell.** Install [`social0`](https://www.npmjs.com/package/social0) (`npx social0` / `social0 login`) and run commands like `social0 accounts`, `social0 publish`, `social0 status`. Use [MCP](https://github.com/Abhishek-B-R/social0-mcp) only when the host has no reliable shell (Claude.ai / ChatGPT remote connectors, or stdio-only MCP hosts).
+> **Prefer the CLI when you have a shell.** Install [`social0`](https://www.npmjs.com/package/social0) (`npx social0` / `social0 login`) and run commands like `social0 accounts`, `social0 publish`, `social0 status`. Use [MCP](https://github.com/indiefleet/social0-mcp) only when the host has no reliable shell (Claude.ai / ChatGPT remote connectors, or stdio-only MCP hosts).
 >
-> Skill for ClawHub / OpenClaw (same content in both public repos): [`skills/social0/SKILL.md`](./skills/social0/SKILL.md) · also in [social0-mcp](https://github.com/Abhishek-B-R/social0-mcp/tree/main/skills/social0).
+> Skill for ClawHub / OpenClaw (same content in both public repos): [`skills/social0/SKILL.md`](./skills/social0/SKILL.md) · also in [social0-mcp](https://github.com/indiefleet/social0-mcp/tree/main/skills/social0).
 
 ## What this is
 
@@ -120,7 +120,7 @@ When the host only supports MCP connectors:
 
 - Remote URL: `https://mcp.social0.app/mcp` (OAuth)
 - Local: `npx -y @social0/mcp` with `SOCIAL0_API_KEY`
-- Full MCP tool parameter tables: [social0-mcp AGENTS.md](https://github.com/Abhishek-B-R/social0-mcp/blob/main/AGENTS.md)
+- Full MCP tool parameter tables: [social0-mcp AGENTS.md](https://github.com/indiefleet/social0-mcp/blob/main/AGENTS.md)
 
 ---
 
@@ -175,7 +175,7 @@ social0 doctor
 ## Local development
 
 ```bash
-git clone https://github.com/Abhishek-B-R/social0-cli.git
+git clone https://github.com/indiefleet/social0-cli.git
 cd social0-cli
 npm install
 npm run build

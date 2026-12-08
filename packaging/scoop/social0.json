@@ -1,7 +1,7 @@
 {
   "version": "0.1.2",
   "description": "Official CLI for Social0 — manage social media from your terminal",
-  "homepage": "https://github.com/Abhishek-B-R/social0-cli",
+  "homepage": "https://github.com/indiefleet/social0-cli",
   "license": "MIT",
   "depends": ["nodejs"],
   "url": "https://registry.npmjs.org/social0/-/social0-0.1.2.tgz",
