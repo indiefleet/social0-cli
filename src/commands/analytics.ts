@@ -74,7 +74,7 @@ export async function analyticsCommand(
   try {
     if (action === "accounts") {
       const accounts = await listAnalyticsAccounts();
-      if (accounts.length === 0) {
+      if (accounts.length === 0 && format === "table") {
         info("No connected accounts have live analytics yet.");
         console.log("");
         console.log(

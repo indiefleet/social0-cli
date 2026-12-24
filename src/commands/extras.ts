@@ -1,8 +1,9 @@
 import { input, checkbox } from "@inquirer/prompts";
 import { writeProjectConfig, getProjectFilePath } from "../config/project.js";
-import { ensureAccounts, getFormat, getTimezone } from "./helpers.js";
+import { ensureAccounts, getFormat, getTimezone, sendBatch } from "./helpers.js";
 import { success } from "../utils/output.js";
-import type { GlobalOptions, OutputFormat } from "../types/index.js";
+import { Social0ApiError } from "../api/client.js";
+import type { GlobalOptions, OutputFormat, PostSummary } from "../types/index.js";
 
 export async function linkCommand(
   opts: GlobalOptions & { platform?: string[]; format?: string },
@@ -53,6 +54,11 @@ export async function linkCommand(
   success(`Linked project. Config saved to ${getProjectFilePath()}`);
 }
 
+/** A missing, rejected or unauthorised key will not fix itself on the next tick. */
+function throwIfDenied(err: unknown): void {
+  if (err instanceof Social0ApiError && (err.status === 401 || err.status === 403)) throw err;
+}
+
 export async function watchCommand(_opts: GlobalOptions): Promise<void> {
   const { listPosts } = await import("../api/posts.js");
   const chalk = (await import("chalk")).default;
@@ -78,7 +84,8 @@ export async function watchCommand(_opts: GlobalOptions): Promise<void> {
           console.log(chalk.red(`  ✗ ${post.id} — failed`));
         }
       }
-    } catch {
+    } catch (err) {
+      throwIfDenied(err);
       // retry on next tick
     }
     await new Promise((r) => setTimeout(r, 3000));
@@ -112,7 +119,8 @@ export async function logsCommand(_opts: GlobalOptions): Promise<void> {
         }
       }
       lastCheck = new Date().toISOString();
-    } catch {
+    } catch (err) {
+      throwIfDenied(err);
       // retry
     }
     await new Promise((r) => setTimeout(r, 2000));
@@ -126,12 +134,17 @@ export async function exportCommand(
   const { listPosts } = await import("../api/posts.js");
   const { writeFileSync } = await import("node:fs");
 
-  const result = await listPosts({ limit: 100 });
-  const output = JSON.stringify(result.data, null, 2);
+  const posts: PostSummary[] = [];
+  for (let page = 1; ; page++) {
+    const result = await listPosts({ limit: 100, page });
+    posts.push(...result.data);
+    if (result.data.length === 0 || page >= result.pagination.total_pages) break;
+  }
+  const output = JSON.stringify(posts, null, 2);
 
   if (file) {
     writeFileSync(file, output);
-    success(`Exported ${result.data.length} posts to ${file}`);
+    success(`Exported ${posts.length} posts to ${file}`);
   } else {
     console.log(output);
   }
@@ -158,31 +171,34 @@ export async function importCommand(
   const aliases = await ensureAccounts();
   const tz = getTimezone();
 
-  for (const post of posts as Array<{
+  // Read every item before creating any, so a bad one cannot leave half the
+  // file imported.
+  const items = (posts as Array<{
     content: string;
     platforms?: Array<string | number>;
     schedule?: string;
     scheduled_at?: string;
-  }>) {
-    const platformIds = post.platforms
-      ? resolveAccountRefs(
-          post.platforms.map(String),
-          aliases.map((a) => a.account),
-        )
-      : [];
-
+  }>).map((post) => {
     const scheduleRaw = post.schedule ?? post.scheduled_at;
-    if (scheduleRaw) {
-      const result = await scheduleContent({
-        content: post.content,
-        platforms: platformIds,
-        scheduledAt: parseNaturalTime(scheduleRaw, tz),
-        timezone: tz,
-      });
+    return {
+      content: post.content,
+      platforms: post.platforms
+        ? resolveAccountRefs(
+            post.platforms.map(String),
+            aliases.map((a) => a.account),
+          )
+        : [],
+      scheduledAt: scheduleRaw ? parseNaturalTime(scheduleRaw, tz) : undefined,
+    };
+  });
+
+  await sendBatch(items, async ({ scheduledAt, ...post }) => {
+    if (scheduledAt) {
+      const result = await scheduleContent({ ...post, scheduledAt, timezone: tz });
       success(`Imported scheduled post ${result.post_id} for ${result.scheduled_at}`);
     } else {
-      const result = await createPost({ content: post.content, platforms: platformIds });
+      const result = await createPost(post);
       success(`Imported post ${result.id}`);
     }
-  }
+  });
 }

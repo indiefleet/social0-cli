@@ -126,7 +126,7 @@ export interface JobStatusResponse {
 }
 
 export interface ApiErrorBody {
-  error?: string | { code?: string; message?: string; issues?: unknown };
+  error?: string | { code?: string; message?: string; details?: unknown; issues?: unknown };
   code?: string;
   message?: string;
 }

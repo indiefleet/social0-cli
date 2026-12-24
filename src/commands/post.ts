@@ -6,7 +6,6 @@ import {
   listPosts,
   schedulePost,
 } from "../api/posts.js";
-import { pollUntilComplete } from "../api/jobs.js";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { parseNaturalTime } from "../utils/dates.js";
@@ -22,6 +21,7 @@ import {
   withSpinner,
   confirmAction,
   getTimezone,
+  finishPublish,
 } from "./helpers.js";
 import {
   resolveAccountRefs,
@@ -42,6 +42,9 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
   const format = getFormat(opts);
 
   try {
+    if (opts.publish && opts.schedule) {
+      throw new Error("Use either --publish or --schedule, not both.");
+    }
     const aliases = await ensureAccounts();
     let content = opts.content;
     if (!content && !process.stdin.isTTY) {
@@ -68,23 +71,7 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
       const { publishNow } = await import("../api/posts.js");
       const spinner = ora("Publishing...").start();
       const result = await publishNow(payload);
-      spinner.text = "Waiting for platforms...";
-      const final = await pollUntilComplete(result.tracking_id, (s) => {
-        spinner.text = `Publishing... ${s.completed}/${s.total} complete`;
-      });
-      spinner.succeed("Post sent successfully!");
-
-      if (format === "table") {
-        const rows = final.platform_statuses.map((ps) => ({
-          PLATFORM: formatPlatformName(ps.platform),
-          STATUS: ps.phase.includes("success") ? "success" : ps.phase.includes("fail") ? "failed" : ps.phase,
-          "POST ID": ps.message ?? "—",
-        }));
-        console.log("");
-        printOutput(rows, "table");
-      } else {
-        printOutput(final, format);
-      }
+      await finishPublish(spinner, result, format);
       return;
     }
 
@@ -94,8 +81,8 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
       const result = await withSpinner("Scheduling...", () =>
         scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
       );
-      success(`Post scheduled for ${result.scheduled_at}`);
       if (format !== "table") printOutput(result, format);
+      else success(`Post scheduled for ${result.scheduled_at}`);
       return;
     }
 
@@ -113,15 +100,16 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
       const result = await withSpinner("Scheduling...", () =>
         schedulePost(draft.id, { scheduledAt, timezone: getTimezone() }),
       );
-      success(`Post scheduled for ${result.scheduled_at} (ID: ${result.post_id})`);
+      if (format !== "table") printOutput(result, format);
+      else success(`Post scheduled for ${result.scheduled_at} (ID: ${result.post_id})`);
       return;
     }
 
     const result = await withSpinner("Creating draft...", () => createPost(payload));
-    success(`Draft created (ID: ${result.id})`);
     if (format !== "table") {
       printOutput(result, format);
     } else {
+      success(`Draft created (ID: ${result.id})`);
       console.log("");
       console.log(`  Publish now:    social0 publish ${result.id}`);
       console.log(`  Schedule:       social0 schedule ${result.id} --time "tomorrow 9am"`);

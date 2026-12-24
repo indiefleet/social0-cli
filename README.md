@@ -145,7 +145,7 @@ social0 post auto-repost <id> --interval 24 --max 3
 social0 post auto-repost <id> --pause | --resume | --off
 ```
 
-To retry only the accounts that failed on a post, use `social0 publish <id>`.
+To retry only the accounts that failed on a post, open it in the Social0 dashboard and use Retry.
 
 ### Workspaces
 

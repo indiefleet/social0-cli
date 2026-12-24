@@ -29,3 +29,11 @@ describe("API client", () => {
     expect(err.name).toBe("Social0ApiError");
   });
 });
+
+describe("upload timeout", () => {
+  it("grows with the file so a large video is not cut off at 30s", async () => {
+    const { uploadTimeoutMs } = await import("../src/api/media.js");
+    expect(uploadTimeoutMs(1024)).toBe(30_000);
+    expect(uploadTimeoutMs(500 * 1024 * 1024)).toBe(2_000_000);
+  });
+});

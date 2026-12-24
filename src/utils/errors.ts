@@ -1,6 +1,7 @@
 import chalk from "chalk";
 import type { Social0ApiError } from "../api/client.js";
 import { resolveWorkspaceId } from "../config/settings.js";
+import { sanitizeForTerminal } from "./output.js";
 
 const ERROR_HINTS: Record<string, string> = {
   invalid_api_key: "Your API key is invalid or expired. Run `social0 login` to set a new key.",
@@ -31,6 +32,12 @@ export function formatApiError(err: unknown): string {
 
     if (hint) {
       lines.push("", chalk.dim("Hint:"), hint);
+    }
+
+    const body = typeof apiErr.body?.error === "object" ? apiErr.body.error : undefined;
+    const details = body?.details ?? body?.issues;
+    if (details !== undefined && details !== null) {
+      lines.push("", chalk.dim("Details:"), sanitizeForTerminal(JSON.stringify(details)));
     }
 
     if (code === "invalid_api_key" || apiErr.message.toLowerCase().includes("expired")) {

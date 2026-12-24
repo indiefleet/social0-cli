@@ -97,7 +97,11 @@ function parseExplicitIso(raw: string, trimmed: string): { date: Date; passthrou
       Number(isoT[5]),
       raw,
     );
-    if (isoT[7]) return { date, passthrough: raw };
+    if (isoT[7]) {
+      // With Z or an offset it is that instant, whatever this machine's zone is.
+      const exact = isoT[7] !== "+default";
+      return { date: exact ? new Date(raw) : date, passthrough: raw };
+    }
     return { date };
   }
 
@@ -108,7 +112,7 @@ function parseExplicitIso(raw: string, trimmed: string): { date: Date; passthrou
  * chrono must consume the entire phrase. Partial hits are the silent-wrong-date class
  * (e.g. "Aug 32 2026 9am" matching only "9am").
  */
-function parseWithChrono(raw: string, trimmed: string): Date {
+function parseWithChrono(raw: string, trimmed: string): { date: Date; exact: boolean } {
   const results = chrono.parse(trimmed, new Date(), { forwardDate: true });
   if (results.length === 0) parseFail(raw);
 
@@ -121,7 +125,9 @@ function parseWithChrono(raw: string, trimmed: string): Date {
 
   // If chrono only matched a time fragment inside a longer garbage string, index/remainder
   // already catch it. Still validate the Date components when year/month/day were implied.
-  return hit.start.date();
+  // chrono is certain of the offset for "in 2 hours" and "9am EST": those are
+  // instants, not a wall clock to be read again in the configured timezone.
+  return { date: hit.start.date(), exact: hit.start.isCertain("timezoneOffset") };
 }
 
 export function parseNaturalTime(input: string, timezone = "default"): string {
@@ -137,7 +143,7 @@ export function parseNaturalTime(input: string, timezone = "default"): string {
   }
 
   if (trimmed === "now") {
-    return formatLocalWallClock(new Date(), timezone);
+    return new Date().toISOString();
   }
 
   const explicit = parseExplicitIso(raw, trimmed);
@@ -147,8 +153,9 @@ export function parseNaturalTime(input: string, timezone = "default"): string {
     return formatLocalWallClock(explicit.date, timezone);
   }
 
-  const date = parseWithChrono(raw, trimmed);
+  const { date, exact } = parseWithChrono(raw, trimmed);
   assertFuture(date, input);
+  if (exact) return date.toISOString();
   return formatLocalWallClock(date, timezone);
 }
 

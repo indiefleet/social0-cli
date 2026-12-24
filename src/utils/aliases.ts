@@ -41,8 +41,7 @@ export function formatAccountLabel(alias: AccountAlias): string {
 export function resolveAliasToId(alias: number, accounts?: ConnectedAccount[]): string | null {
   const list = accounts ?? cachedAccounts;
   const index = alias - 1;
-  if (index < 0 || index >= list.length) return null;
-  return list[index].id;
+  return list[index]?.id ?? null;
 }
 
 export function resolveAliasesToIds(aliases: number[], accounts?: ConnectedAccount[]): string[] {
@@ -69,11 +68,19 @@ export function resolvePlatformToIds(
       .replace(/^li$/, "linkedin")
       .replace(/^bsky$/, "bluesky")
       .replace(/^pin$/, "pinterest");
-    const match = list.find(
+    const matches = list.filter(
       (a) =>
         a.platform === normalized ||
         formatPlatformName(a.platform) === platform.toLowerCase(),
     );
+    const active = matches.filter((a) => a.is_active);
+    if (active.length > 1) {
+      const options = active.map((a) => `${list.indexOf(a) + 1} (${a.username ?? "Unknown"})`).join(", ");
+      throw new Error(
+        `Several ${formatPlatformName(normalized)} accounts are connected: ${options}. Use the account ID instead of the platform name.`,
+      );
+    }
+    const match = active[0] ?? matches[0];
     if (match && !ids.includes(match.id)) ids.push(match.id);
   }
   return ids;

@@ -68,6 +68,8 @@ export async function publishPost(postId: string): Promise<{
   tracking_id: string;
   status: string;
   stream_url: string;
+  /** Set when only some accounts could be queued; the rest are marked failed. */
+  warning?: string;
 }> {
   return getClient().post(`/posts/${postId}/publish`, undefined, {
     idempotencyKey: randomUUID(),
@@ -86,6 +88,8 @@ export async function publishNow(payload: CreatePostPayload): Promise<{
   tracking_id: string;
   status: string;
   stream_url: string;
+  /** Set when only some accounts could be queued; the rest are marked failed. */
+  warning?: string;
 }> {
   return getClient().post("/posts/publish", payload, { idempotencyKey: randomUUID() });
 }
@@ -136,7 +140,7 @@ export async function duplicatePost(postId: string): Promise<{ id: string }> {
   return getClient().post(`/posts/${postId}/duplicate`, undefined, { idempotencyKey: randomUUID() });
 }
 
-/** Republish a published/partial post as a new post (retrying failed accounts is `publishPost`). */
+/** Republish a published/partial post as a new post (failed accounts are retried from the dashboard). */
 export async function postAgain(postId: string): Promise<PostAgainResult> {
   return getClient().post(`/posts/${postId}/post-again`, undefined, { idempotencyKey: randomUUID() });
 }

@@ -1,5 +1,4 @@
 import { listPosts, deletePost, publishPost, schedulePost } from "../api/posts.js";
-import { pollUntilComplete } from "../api/jobs.js";
 import ora from "ora";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
@@ -11,6 +10,7 @@ import {
   withSpinner,
   confirmAction,
   getTimezone,
+  finishPublish,
 } from "./helpers.js";
 import type { GlobalOptions } from "../types/index.js";
 
@@ -65,11 +65,7 @@ export async function draftsCommand(
     if (action === "publish") {
       const spinner = ora("Publishing draft...").start();
       const result = await publishPost(id);
-      const final = await pollUntilComplete(result.tracking_id, (s) => {
-        spinner.text = `Publishing... ${s.completed}/${s.total}`;
-      });
-      spinner.succeed("Draft published!");
-      if (format !== "table") printOutput(final, format);
+      await finishPublish(spinner, result, format);
       return;
     }
 
@@ -82,7 +78,8 @@ export async function draftsCommand(
       const result = await withSpinner("Scheduling...", () =>
         schedulePost(id, { scheduledAt, timezone: getTimezone() }),
       );
-      success(`Draft scheduled for ${result.scheduled_at}`);
+      if (format !== "table") printOutput(result, format);
+      else success(`Draft scheduled for ${result.scheduled_at}`);
       return;
     }
 

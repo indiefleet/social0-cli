@@ -32,6 +32,13 @@ export function retryAfterSeconds(header: string | null): number | undefined {
   return Math.max(1, Math.ceil(ms / 1000));
 }
 
+/**
+ * Longest Retry-After waited out in-process. The live-read budget is per
+ * minute, but the plan and publish budgets are hourly: sleeping on those left
+ * the command hanging with no output, then posted up to an hour later.
+ */
+const MAX_AUTO_RETRY_WAIT_MS = 60_000;
+
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface RequestOptions {
@@ -64,6 +71,8 @@ async function parseJsonSafe(response: Response): Promise<ApiErrorBody | undefin
   try {
     return JSON.parse(text) as ApiErrorBody;
   } catch {
+    // A gateway's HTML error page says nothing useful; report the status.
+    if (/^\s*</.test(text)) return undefined;
     return { error: text };
   }
 }
@@ -206,10 +215,12 @@ export class Social0ApiClient {
         if (response.status === 429 && attempt < maxRetries) {
           const retryAfter = parseRetryAfterMs(response.headers.get("retry-after"));
           const backoff = retryAfter ?? Math.min(1000 * 2 ** attempt, 8000);
-          attempt += 1;
-          logVerbose(`Rate limited, retrying in ${backoff}ms`);
-          await sleep(backoff);
-          continue;
+          if (backoff <= MAX_AUTO_RETRY_WAIT_MS) {
+            attempt += 1;
+            logVerbose(`Rate limited, retrying in ${backoff}ms`);
+            await sleep(backoff);
+            continue;
+          }
         }
 
         if (!response.ok) {
@@ -237,7 +248,11 @@ export class Social0ApiClient {
       } catch (error) {
         if (error instanceof Social0ApiError) throw error;
         if (error instanceof Error && error.name === "AbortError") {
-          throw new Social0ApiError(`Request timed out: ${method} ${path}`, 408);
+          const note =
+            method === "GET"
+              ? ""
+              : ". It may still have gone through: check `social0 post list` before running it again";
+          throw new Social0ApiError(`Request timed out: ${method} ${path}${note}`, 408);
         }
         throw error;
       } finally {

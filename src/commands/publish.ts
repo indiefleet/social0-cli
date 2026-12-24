@@ -1,6 +1,5 @@
 import ora from "ora";
-import { publishPost, publishNow, listPosts } from "../api/posts.js";
-import { pollUntilComplete } from "../api/jobs.js";
+import { publishPost, publishNow, listPosts, schedulePost } from "../api/posts.js";
 import { printOutput, success } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { readStdin, parseMarkdownFrontMatter, readFileContent } from "../utils/files.js";
@@ -13,8 +12,9 @@ import {
   promptContent,
   withSpinner,
   getTimezone,
+  finishPublish,
 } from "./helpers.js";
-import { resolveAccountRefs, formatPlatformName } from "../utils/aliases.js";
+import { resolveAccountRefs } from "../utils/aliases.js";
 import type { GlobalOptions } from "../types/index.js";
 import { parseNaturalTime } from "../utils/dates.js";
 import { scheduleContent } from "../api/posts.js";
@@ -43,45 +43,59 @@ export async function publishCommand(
       target = posts.data[0].id;
     }
 
+    if (target && opts.content) {
+      throw new Error("Pass either a target or --content, not both.");
+    }
+
     if (target?.endsWith(".md")) {
       const parsed = parseMarkdownFrontMatter(readFileContent(target));
       const aliases = await ensureAccounts();
-      const platformIds = parsed.platforms
-        ? resolveAccountRefs(parsed.platforms, aliases.map((a) => a.account))
+      const platforms = opts.platform?.length ? opts.platform : parsed.platforms;
+      const schedule = opts.schedule ?? parsed.schedule;
+      const platformIds = platforms
+        ? resolveAccountRefs(platforms, aliases.map((a) => a.account))
         : await promptAccountSelection();
 
-      if (parsed.schedule) {
+      if (schedule) {
         const result = await withSpinner("Scheduling...", () =>
           scheduleContent({
             content: parsed.content,
             platforms: platformIds,
-            scheduledAt: parseNaturalTime(parsed.schedule!, getTimezone()),
+            media: opts.media,
+            scheduledAt: parseNaturalTime(schedule, getTimezone()),
             timezone: getTimezone(),
           }),
         );
-        success(`Scheduled for ${result.scheduled_at}`);
+        if (format !== "table") printOutput(result, format);
+        else success(`Scheduled for ${result.scheduled_at}`);
         return;
       }
 
       const spinner = ora("Publishing...").start();
-      const result = await publishNow({ content: parsed.content, platforms: platformIds });
-      const final = await pollUntilComplete(result.tracking_id, (s) => {
-        spinner.text = `Publishing... ${s.completed}/${s.total}`;
-      });
-      spinner.succeed("Post sent successfully!");
-      printPublishResult(final, format);
+      const result = await publishNow({ content: parsed.content, platforms: platformIds, media: opts.media });
+      await finishPublish(spinner, result, format);
       return;
     }
 
     if (target && !target.includes("*") && !target.endsWith(".json")) {
+      if (opts.platform?.length || opts.media?.length) {
+        throw new Error(
+          "--platform and --media do not apply to a saved post: it publishes with its own accounts and media. Change it first (`social0 post edit <id>` or the dashboard), then publish.",
+        );
+      }
       const postId = await resolvePostId(target);
+      if (opts.schedule) {
+        const scheduledAt = parseNaturalTime(opts.schedule, getTimezone());
+        const result = await withSpinner("Scheduling...", () =>
+          schedulePost(postId, { scheduledAt, timezone: getTimezone() }),
+        );
+        if (format !== "table") printOutput(result, format);
+        else success(`Scheduled for ${result.scheduled_at}`);
+        return;
+      }
       const spinner = ora("Publishing...").start();
       const result = await publishPost(postId);
-      const final = await pollUntilComplete(result.tracking_id, (s) => {
-        spinner.text = `Publishing... ${s.completed}/${s.total}`;
-      });
-      spinner.succeed("Post sent successfully!");
-      printPublishResult(final, format);
+      await finishPublish(spinner, result, format);
       return;
     }
 
@@ -121,8 +135,8 @@ export async function publishCommand(
           timezone: getTimezone(),
         }),
       );
-      success(`Scheduled for ${result.scheduled_at}`);
       if (format !== "table") printOutput(result, format);
+      else success(`Scheduled for ${result.scheduled_at}`);
       return;
     }
 
@@ -132,34 +146,8 @@ export async function publishCommand(
       platforms: platformIds,
       media: opts.media,
     });
-    const final = await pollUntilComplete(result.tracking_id, (s) => {
-      spinner.text = `Publishing... ${s.completed}/${s.total}`;
-    });
-    spinner.succeed("Post sent successfully!");
-    printPublishResult(final, format);
+    await finishPublish(spinner, result, format);
   } catch (err) {
     exitWithError(err);
-  }
-}
-
-function printPublishResult(
-  final: Awaited<ReturnType<typeof pollUntilComplete>>,
-  format: string,
-): void {
-  const rows = final.platform_statuses.map((ps) => ({
-    PLATFORM: formatPlatformName(ps.platform),
-    STATUS:
-      ps.phase.includes("success") || ps.phase === "completed"
-        ? "success"
-        : ps.phase.includes("fail")
-          ? "failed"
-          : "publishing",
-    DETAIL: ps.error ?? ps.message ?? "—",
-  }));
-  if (format === "table") {
-    console.log("");
-    printOutput(rows, "table");
-  } else {
-    printOutput(final, format as "json" | "yaml");
   }
 }

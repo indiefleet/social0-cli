@@ -1,6 +1,6 @@
 import { storeApiKey, type PassphraseMode } from "../config/credentials.js";
 import { getClient } from "../api/client.js";
-import { listAccounts } from "../api/accounts.js";
+import { getMe } from "../api/me.js";
 import { success } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { promptApiKey } from "./helpers.js";
@@ -33,13 +33,13 @@ export async function loginCommand(options: {
   if (options.passphrase) passphraseMode = "require";
   if (options.noPassphrase) passphraseMode = "skip";
 
-  await storeApiKey(apiKey, { passphrase: passphraseMode });
-
   const client = getClient();
   client.setApiKey(apiKey);
 
   try {
-    await listAccounts();
+    // Check first: storing a rejected key would replace a working one.
+    await getMe();
+    await storeApiKey(apiKey, { passphrase: passphraseMode });
     success("Logged in successfully!");
     console.log("");
     console.log("  Run `social0 accounts` to see your connected accounts.");

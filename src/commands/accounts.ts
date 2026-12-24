@@ -28,12 +28,13 @@ export async function accountsCommand(
   try {
     if (!action || action === "list") {
       const aliases = await ensureAccounts();
-      if (aliases.length === 0) {
+      if (aliases.length === 0 && format === "table") {
         info("No connected accounts.");
         console.log("");
         console.log("  Connect an account:");
         console.log("    social0 accounts connect linkedin");
-        console.log("    social0 accounts connect twitter");
+        console.log("    social0 accounts connect instagram");
+        console.log("  X and Bluesky: https://social0.app/dashboard/connections");
         return;
       }
       printOutput(formatAccountsTable(aliases), format);
@@ -48,7 +49,9 @@ export async function accountsCommand(
     if (action === "connect") {
       if (!arg) {
         console.error("Usage: social0 accounts connect <platform>");
-        console.error(`Platforms: ${SUPPORTED_PLATFORMS.map(formatPlatformName).join(", ")}`);
+        const linkable = SUPPORTED_PLATFORMS.filter((p) => p !== "twitter_x" && p !== "bluesky");
+        console.error(`Platforms: ${linkable.map(formatPlatformName).join(", ")}`);
+        console.error("Connect X and Bluesky at https://social0.app/dashboard/connections");
         process.exit(1);
       }
       const platform = arg.toLowerCase().replace(/^twitter$/, "twitter_x");

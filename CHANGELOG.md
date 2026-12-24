@@ -2,6 +2,25 @@
 
 All notable changes to `social0` will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `publish <id> --schedule` and `publish file.md --schedule` schedule the post; they used to publish it at once. `--platform` and `--media` override a markdown file's front matter, and are refused for a saved post instead of being ignored. `post create` refuses `--publish` together with `--schedule`
+- Publishing reports failed and partly published posts as such, with the reason. A fully failed publish exits with code 1
+- When a status check fails after a post was accepted, the error gives the tracking ID and says not to publish again
+- `schedule <file.json>` and `import` read every item before sending any, and say how many went through if the API refuses one
+- A platform name shared by several active accounts is refused with the account IDs, instead of picking the first account
+- `in 2 hours` and times with a timezone (`9am EST`, `...Z`) are exact instants, whatever the timezone of the machine
+- A long `Retry-After` is reported instead of waited out in silence, and status polling slows down to every 10 seconds
+- `login` checks a new key before replacing the stored one
+- `--json` prints only JSON when creating or scheduling posts, and `[]` when there are no accounts
+- `analytics` and `inbox` use `--since` / `--until` without `--range custom`
+- `export` writes every page of posts, not only the first 100
+- Large uploads get a timeout that fits their size
+- API validation errors show the rejected fields; errors in `export`, `import`, `link`, `watch` and `logs` no longer print a stack trace or get swallowed
+- Credential storage works with the module shape Node gives `keytar`
+
 ## [0.3.0] - 2026-11-23
 
 ### Added
