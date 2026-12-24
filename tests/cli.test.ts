@@ -111,7 +111,8 @@ function run(
     ...opts.env,
   };
   return new Promise((done) => {
-    const child = spawn(process.execPath, ["--import", "tsx", join(ROOT, "src/index.ts"), ...args], {
+    // --no-addons keeps keytar from loading: these tests must never touch the real OS keychain.
+    const child = spawn(process.execPath, ["--no-addons", "--import", "tsx", join(ROOT, "src/index.ts"), ...args], {
       cwd: ROOT,
       env: env as NodeJS.ProcessEnv,
     });
@@ -183,7 +184,8 @@ describe("publish outcome", () => {
     routes[`GET /jobs/${JOB}`] = () => ({ body: job("partial") });
     const r = await run(["publish", "-c", "x", "-p", "linkedin"]);
     expect(r.err).not.toContain("successfully");
-    expect(r.err).toContain(`social0 publish ${DRAFT}`);
+    expect(r.err).toContain("Retry the failed accounts from the post in your Social0 dashboard");
+    expect(r.err).not.toContain("social0 publish ");
   });
 
   it("shows the API warning when some accounts could not be queued", async () => {

@@ -214,7 +214,7 @@ postCmd
 postCmd
   .command("again <id>")
   .alias("post-again")
-  .description("Publish a published post again as a new post (retry failed accounts: social0 publish <id>)")
+  .description("Publish a published post again as a new post (retry failed accounts from the dashboard)")
   .action(async (id, _, cmd) => {
     await postAgainCommand(id, globalOpts(cmd));
   });

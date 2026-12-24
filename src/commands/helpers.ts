@@ -140,7 +140,8 @@ export async function finishPublish(
     );
   }
 
-  const retry = `Retry only the failed accounts with: social0 publish ${final.post_id}`;
+  // The API cannot re-send to an account that already failed; only the dashboard can.
+  const retry = "Retry the failed accounts from the post in your Social0 dashboard.";
   if (final.status === "failed") {
     spinner.fail(sanitizeForTerminal(`Publishing failed${final.failure_reason ? `: ${final.failure_reason}` : "."}`));
     process.exitCode = 1;
