@@ -30,7 +30,10 @@ let sessionPassphrase: string | null = null;
 
 async function tryKeytar(): Promise<typeof import("keytar") | null> {
   try {
-    return await import("keytar");
+    // keytar is CommonJS: Node exposes only some of its functions as named
+    // exports, the whole API is on `default`.
+    const mod = (await import("keytar")) as typeof import("keytar") & { default?: typeof import("keytar") };
+    return mod.default ?? mod;
   } catch {
     return null;
   }

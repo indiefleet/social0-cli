@@ -12,6 +12,7 @@ import {
   promptAccountSelection,
   withSpinner,
   getTimezone,
+  sendBatch,
 } from "./helpers.js";
 import { resolveAccountRefs } from "../utils/aliases.js";
 import { printOutput } from "../utils/output.js";
@@ -57,17 +58,20 @@ export async function scheduleCommand(
       const parsed = JSON.parse(readFileSync(target, "utf8")) as unknown;
       const batch = normalizeScheduleBatch(parsed);
       const aliases = await ensureAccounts();
-      for (const item of batch) {
-        const platformRefs = item.platforms.map(String);
-        const platformIds = resolveAccountRefs(platformRefs, aliases.map((a) => a.account));
-        const result = await scheduleContent({
-          content: item.content,
-          platforms: platformIds,
-          scheduledAt: parseNaturalTime(item.schedule, getTimezone()),
-          timezone: getTimezone(),
-        });
-        success(`Scheduled post ${result.post_id} for ${result.scheduled_at}`);
-      }
+      // Read every item before sending any: failing on item 3 used to leave 1
+      // and 2 scheduled, and fixing the file and re-running scheduled them twice.
+      const payloads = batch.map((item) => ({
+        content: item.content,
+        platforms: resolveAccountRefs(item.platforms.map(String), aliases.map((a) => a.account)),
+        scheduledAt: parseNaturalTime(item.schedule, getTimezone()),
+        timezone: getTimezone(),
+      }));
+      const results = await sendBatch(payloads, async (payload) => {
+        const result = await scheduleContent(payload);
+        if (format === "table") success(`Scheduled post ${result.post_id} for ${result.scheduled_at}`);
+        return result;
+      });
+      if (format !== "table") printOutput(results, format);
       return;
     }
 
@@ -85,8 +89,8 @@ export async function scheduleCommand(
       const result = await withSpinner("Scheduling...", () =>
         schedulePost(postId, { scheduledAt, timezone: getTimezone() }),
       );
-      success(`Post scheduled for ${result.scheduled_at}`);
       if (format !== "table") printOutput(result, format);
+      else success(`Post scheduled for ${result.scheduled_at}`);
       return;
     }
 
@@ -104,8 +108,8 @@ export async function scheduleCommand(
         timezone: getTimezone(),
       }),
     );
-    success(`Post scheduled for ${result.scheduled_at}`);
     if (format !== "table") printOutput(result, format);
+    else success(`Post scheduled for ${result.scheduled_at}`);
   } catch (err) {
     exitWithError(err);
   }

@@ -344,7 +344,7 @@ program
   .description("Live metrics for posts published through Social0")
   .argument("[action]", "overview (default), accounts, or post")
   .argument("[id]", "Post ID for `analytics post`")
-  .option("-r, --range <range>", "7d, 14d, 28d, 90d, 365d, or custom", "7d")
+  .option("-r, --range <range>", "7d (default), 14d, 28d, 90d, 365d, or custom")
   .option("--since <iso>", "Custom window start (ISO 8601)")
   .option("--until <iso>", "Custom window end (ISO 8601)")
   .option("-a, --account <id>", "Limit to one account (numeric ID, platform, or UUID)")
@@ -362,7 +362,7 @@ program
     "comments (default), dms, dm, dm-reply, reply, like, unlike, hide, accounts",
   )
   .argument("[id]", "Comment ID or conversation ID, depending on the action")
-  .option("-r, --range <range>", "7d, 14d, 28d, 90d, 365d, or custom", "7d")
+  .option("-r, --range <range>", "7d (default), 14d, 28d, 90d, 365d, or custom")
   .option("--since <iso>", "Custom window start (ISO 8601)")
   .option("--until <iso>", "Custom window end (ISO 8601)")
   .option("-a, --account <id>", "Account (numeric ID, platform, or UUID)")
@@ -483,5 +483,8 @@ if (process.argv.length <= 2) {
     process.exit(1);
   });
 } else {
-  program.parse();
+  program.parseAsync().catch((err) => {
+    console.error(formatApiError(err));
+    process.exit(1);
+  });
 }

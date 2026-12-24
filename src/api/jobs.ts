@@ -50,12 +50,14 @@ export async function pollUntilComplete(
   trackingId: string,
   onUpdate?: (status: JobStatusResponse) => void,
 ): Promise<JobStatusResponse> {
-  while (true) {
+  // Back off to 10s: at a fixed 1.5s one slow video used up the free plan's 60
+  // requests an hour, and the status check itself was then rate limited.
+  for (let delay = 1500; ; delay = Math.min(delay * 1.5, 10_000)) {
     const status = await getJobStatus(trackingId);
     onUpdate?.(status);
     if (status.status === "completed" || status.status === "failed" || status.status === "partial") {
       return status;
     }
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, delay));
   }
 }

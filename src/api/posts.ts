@@ -68,6 +68,8 @@ export async function publishPost(postId: string): Promise<{
   tracking_id: string;
   status: string;
   stream_url: string;
+  /** Set when only some accounts could be queued; the rest are marked failed. */
+  warning?: string;
 }> {
   return getClient().post(`/posts/${postId}/publish`, undefined, {
     idempotencyKey: randomUUID(),
@@ -86,6 +88,8 @@ export async function publishNow(payload: CreatePostPayload): Promise<{
   tracking_id: string;
   status: string;
   stream_url: string;
+  /** Set when only some accounts could be queued; the rest are marked failed. */
+  warning?: string;
 }> {
   return getClient().post("/posts/publish", payload, { idempotencyKey: randomUUID() });
 }

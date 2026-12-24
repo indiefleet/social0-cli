@@ -1,4 +1,5 @@
 import type { MediaUploadResult } from "../types/index.js";
+import { getRequestTimeoutMs } from "../config/settings.js";
 import { getClient } from "./client.js";
 
 interface PresignResponse {
@@ -35,6 +36,14 @@ export async function confirmUpload(input: {
   });
 }
 
+/** Slowest upload allowed before the storage PUT is aborted (256 KiB/s). */
+const MIN_UPLOAD_BYTES_PER_SEC = 256 * 1024;
+
+/** Timeout for the presigned PUT: the API timeout, or longer for big files. */
+export function uploadTimeoutMs(bytes: number): number {
+  return Math.max(getRequestTimeoutMs(), Math.ceil(bytes / MIN_UPLOAD_BYTES_PER_SEC) * 1000);
+}
+
 export async function uploadMediaBuffer(input: {
   buffer: Buffer;
   filename: string;
@@ -48,7 +57,7 @@ export async function uploadMediaBuffer(input: {
   });
 
   input.onProgress?.(30);
-  await getClient().putRaw(presign.upload_url, input.buffer, input.mimeType);
+  await getClient().putRaw(presign.upload_url, input.buffer, input.mimeType, uploadTimeoutMs(input.buffer.byteLength));
   input.onProgress?.(80);
 
   const result = await confirmUpload({

@@ -85,6 +85,18 @@ describe("aliases", () => {
     expect(ids).toEqual(["uuid-twitter", "uuid-linkedin"]);
   });
 
+  it("refuses a platform name shared by several active accounts", () => {
+    const second = { ...mockAccounts[1], id: "uuid-linkedin-2", username: "client" };
+    const accounts = [...mockAccounts, second];
+    expect(() => resolveAccountRefs(["linkedin"], accounts)).toThrow(/2 \(social0-co\), 4 \(client\)/);
+    expect(resolveAccountRefs(["4"], accounts)).toEqual(["uuid-linkedin-2"]);
+  });
+
+  it("picks the active account when the other one on the platform is inactive", () => {
+    const old = { ...mockAccounts[1], id: "uuid-old", is_active: false };
+    expect(resolveAccountRefs(["linkedin"], [old, ...mockAccounts])).toEqual(["uuid-linkedin"]);
+  });
+
   it("formats twitter_x as twitter", () => {
     expect(formatPlatformName("twitter_x")).toBe("twitter");
   });
@@ -96,9 +108,29 @@ describe("dates", () => {
     expect(result).toMatch(/T09:00:00\+default$/);
   });
 
-  it("parses relative hours without UTC shifting", () => {
-    const result = parseNaturalTime("in 2 hours");
-    expect(result).toMatch(/T\d{2}:\d{2}:\d{2}\+default$/);
+  it("sends relative hours and zoned times as exact instants", () => {
+    // As wall clock + "default" this was hours off whenever the machine and the
+    // dashboard were in different timezones (any UTC server, for example).
+    const result = parseNaturalTime("in 2 hours", "America/New_York");
+    expect(result).toMatch(/Z$/);
+    expect(Math.abs(Date.parse(result) - (Date.now() + 2 * 3_600_000))).toBeLessThan(5_000);
+    expect(parseNaturalTime("Aug 10 2099 9am EST")).toBe("2099-08-10T14:00:00.000Z");
+  });
+
+  it("compares a Z time with now as an instant, not as local time", () => {
+    const before = process.env.TZ;
+    try {
+      for (const tz of ["Asia/Kolkata", "America/Los_Angeles"]) {
+        process.env.TZ = tz;
+        const soon = new Date(Date.now() + 2 * 3_600_000).toISOString();
+        const past = new Date(Date.now() - 2 * 3_600_000).toISOString();
+        expect(parseNaturalTime(soon)).toBe(soon);
+        expect(() => parseNaturalTime(past)).toThrow(/must be in the future/);
+      }
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
   });
 
   it("parses in N days at time", () => {

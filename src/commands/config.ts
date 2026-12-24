@@ -59,6 +59,10 @@ export async function configCommand(
       console.error(`Valid keys: ${CONFIG_KEYS.join(", ")}`);
       process.exit(1);
     }
+    if (key === "outputFormat" && !["table", "json", "yaml"].includes(value)) {
+      console.error(`Invalid outputFormat: ${value}. Use table, json or yaml.`);
+      process.exit(1);
+    }
     setConfigValue(key as keyof CliConfig, value);
     success(`Set ${key} = ${value}`);
     return;

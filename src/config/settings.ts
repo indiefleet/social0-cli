@@ -83,10 +83,12 @@ export function resolveOutputFormat(opts: {
 
 export function getRequestTimeoutMs(): number {
   const env = process.env.SOCIAL0_REQUEST_TIMEOUT_MS;
-  return env ? Number(env) : 30_000;
+  const ms = Number(env);
+  return env && ms > 0 ? ms : 30_000;
 }
 
 export function getMaxRetries(): number {
   const env = process.env.SOCIAL0_MAX_RETRIES;
-  return env ? Number(env) : 3;
+  const retries = Number(env);
+  return env && retries >= 0 ? retries : 3;
 }

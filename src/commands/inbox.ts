@@ -158,7 +158,7 @@ export async function inboxCommand(
     if (action === "accounts") {
       const mode = opts.dms ? "dms" : "comments";
       const accounts = await listInboxAccounts(mode);
-      if (accounts.length === 0) {
+      if (accounts.length === 0 && format === "table") {
         info(
           mode === "dms"
             ? "No connected accounts support inbox DMs yet (X and Bluesky today)."
