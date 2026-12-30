@@ -98,7 +98,11 @@ export async function webhooksCommand(
 
     if (action === "delete") {
       if (!opts.yes && !(await confirmAction(`Delete webhook ${id}?`))) return;
-      await withSpinner("Deleting webhook...", () => deleteWebhook(id));
+      await withSpinner("Deleting webhook...", async () => {
+        // The API answers a delete the same for a webhook that isn't there.
+        await getWebhook(id);
+        await deleteWebhook(id);
+      });
       report(opts, "Webhook deleted.", { id, deleted: true });
       return;
     }

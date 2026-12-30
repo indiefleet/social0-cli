@@ -33,6 +33,7 @@ interface ScheduleItem {
   /** The names `export` and the API use. */
   media_ids?: string[];
   scheduled_at?: string;
+  timezone?: string;
   scheduledAt?: string;
   metadata?: Record<string, unknown>;
   platform_options?: Record<string, unknown>;
@@ -81,8 +82,8 @@ export async function scheduleCommand(
         metadata: item.metadata,
         platform_options: item.platform_options,
         platforms: resolveAccountRefs(item.platforms.map(String), aliases.map((a) => a.account)),
-        scheduledAt: parseTime(item.schedule),
-        timezone: getTimezone(),
+        scheduledAt: parseTime(item.schedule, item.timezone),
+        timezone: item.timezone ?? getTimezone(),
       }));
       const results = await sendBatch(payloads, async (payload) => {
         const result = await scheduleContent(payload);

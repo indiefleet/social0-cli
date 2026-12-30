@@ -1,9 +1,11 @@
 /** Input that used to be dropped, or failures that looked like success. */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { parseNaturalTime } from "../src/utils/dates.js";
 import { parseMarkdownFrontMatter } from "../src/utils/files.js";
-import { DRAFT, JOB, account, file, job, requests, routes, run, sent } from "./cli-harness.js";
+import { DRAFT, JOB, ROOT, account, file, job, requests, routes, run, sent } from "./cli-harness.js";
 
 const writes = () => requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
 
@@ -60,7 +62,7 @@ describe("front matter", () => {
       schedule: "2027-03-01 09:00",
       platform_options: { x: { madeWithAi: true } },
     });
-    expect(parse("scheduled_at: null").schedule).toBeUndefined();
+    expect(() => parse("scheduled_at:")).toThrow(/`scheduled_at:` in the front matter is empty/);
     expect(() => parse("time: tomorrow")).toThrow(/schedule:/);
   });
 
@@ -220,4 +222,27 @@ it("JSON files take the API's names too", async () => {
   const bodies = sent("POST", "/posts/schedule").map((r) => r.body);
   expect(bodies).toHaveLength(2);
   for (const body of bodies) expect(body).toMatchObject({ scheduledAt: "2099-03-01T09:00:00Z", media: ["m1"] });
+});
+
+it("a file's own timezone is used, not dropped", async () => {
+  const item = { content: "x", platforms: ["linkedin"], scheduled_at: "2099-03-10T09:00:00", timezone: "America/New_York" };
+  await run(["import", file("i.json", JSON.stringify(item))]);
+  await run(["schedule", file("s.json", JSON.stringify([item]))]);
+  await run(["publish", file("p.md", "---\nplatforms: linkedin\nschedule: 2099-03-10 09:00\ntimezone: America/New_York\n---\nx")]);
+  const bodies = sent("POST", "/posts/schedule").map((r) => r.body);
+  expect(bodies).toHaveLength(3);
+  for (const body of bodies) expect(body).toMatchObject({ scheduledAt: "2099-03-10T09:00:00", timezone: "America/New_York" });
+});
+
+it("webhooks delete does not claim to delete one that is not there", async () => {
+  routes["DELETE /webhooks/nope"] = () => ({ status: 204 });
+  routes["GET /webhooks/nope"] = () => ({ status: 404, body: { error: { code: "not_found", message: "Webhook not found" } } });
+  expect((await run(["webhooks", "delete", "nope", "--yes"])).code).toBe(1);
+  expect(writes()).toEqual([]);
+});
+
+it("installs where the keychain module cannot be built: it is optional", () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  expect(pkg.dependencies.keytar).toBeUndefined();
+  expect(pkg.optionalDependencies.keytar).toBeDefined();
 });

@@ -161,7 +161,9 @@ async function publishMarkdownFiles(files: string[], opts: PublishOptions): Prom
           metadata: parsed.metadata,
           platform_options: parsed.platform_options,
         },
-        scheduledAt: schedule ? (parseTime ??= await scheduleTimeParser())(schedule) : undefined,
+        // --schedule is in the usual timezone; the file's time is in the one the file names.
+        timezone: opts.schedule ? undefined : parsed.timezone,
+        scheduledAt: schedule ? (parseTime ??= await scheduleTimeParser())(schedule, opts.schedule ? undefined : parsed.timezone) : undefined,
       });
     } catch (err) {
       if (files.length === 1) throw err;
@@ -171,11 +173,11 @@ async function publishMarkdownFiles(files: string[], opts: PublishOptions): Prom
 
   const accepted: string[] = [];
   const results: unknown[] | undefined = files.length > 1 && format !== "table" ? [] : undefined;
-  for (const { file, payload, scheduledAt } of posts) {
+  for (const { file, payload, scheduledAt, timezone } of posts) {
     try {
       if (scheduledAt) {
         const result = await withSpinner("Scheduling...", () =>
-          scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
+          scheduleContent({ ...payload, scheduledAt, timezone: timezone ?? getTimezone() }),
         );
         accepted.push(file);
         if (results) results.push(result);

@@ -129,13 +129,15 @@ export function getTimezone(): string {
  * Read schedule times in the timezone they will be scheduled in. For "default"
  * that is the one set in the dashboard; if it cannot be read, this machine's.
  */
-export async function scheduleTimeParser(): Promise<(input: string) => string> {
+export async function scheduleTimeParser(): Promise<(input: string, itemTimezone?: string) => string> {
   const timezone = getTimezone();
   const zone =
     timezone === "default"
       ? await getMe().then((me) => me.timezone, () => undefined)
       : timezone;
-  return (input) => parseNaturalTime(input, timezone, zone);
+  // An item of a file may name its own timezone.
+  return (input, itemTimezone) =>
+    itemTimezone && itemTimezone !== "default" ? parseNaturalTime(input, itemTimezone) : parseNaturalTime(input, timezone, zone);
 }
 
 /** `result` as JSON or YAML when asked, else the one-line `message`. */

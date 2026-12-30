@@ -39,10 +39,12 @@
     "chalk": "^5.4.1",
     "chrono-node": "^2.10.1",
     "commander": "^13.1.0",
-    "keytar": "^7.9.0",
     "ora": "^8.2.0",
     "yaml": "^2.8.0",
     "zod": "^3.24.4"
+  },
+  "optionalDependencies": {
+    "keytar": "^7.9.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.21",

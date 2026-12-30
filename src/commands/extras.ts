@@ -184,6 +184,7 @@ export async function importCommand(
     schedule?: string;
     scheduled_at?: string;
     scheduledAt?: string;
+    timezone?: string;
     media?: string[];
     /** The name `export` writes. */
     media_ids?: string[];
@@ -205,14 +206,15 @@ export async function importCommand(
       media: post.media ?? post.media_ids,
       metadata: post.metadata,
       platform_options: post.platform_options,
-      scheduledAt: scheduleRaw ? parseTime(scheduleRaw) : undefined,
+      scheduledAt: scheduleRaw ? parseTime(scheduleRaw, post.timezone) : undefined,
+      timezone: post.timezone ?? tz,
     };
   });
 
   const table = getFormat(opts) === "table";
-  const results = await sendBatch(items, async ({ scheduledAt, ...post }) => {
+  const results = await sendBatch(items, async ({ scheduledAt, timezone, ...post }) => {
     if (scheduledAt) {
-      const result = await scheduleContent({ ...post, scheduledAt, timezone: tz });
+      const result = await scheduleContent({ ...post, scheduledAt, timezone });
       if (table) success(`Imported scheduled post ${result.post_id} for ${result.scheduled_at}`);
       return result;
     }

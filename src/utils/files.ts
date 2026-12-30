@@ -71,6 +71,7 @@ export function parseMarkdownFrontMatter(content: string): {
   content: string;
   platforms?: string[];
   schedule?: string;
+  timezone?: string;
   media?: string[];
   metadata?: Record<string, unknown>;
   platform_options?: Record<string, unknown>;
@@ -106,10 +107,14 @@ export function parseMarkdownFrontMatter(content: string): {
   }
 
   if ("time" in fields) throw new Error("`time:` in the front matter is not read. Use `schedule:` for when to publish, or remove the line.");
-  const schedule = fields.schedule ?? fields.scheduled_at ?? fields.scheduledat;
-  if (schedule != null && String(schedule).trim()) result.schedule = String(schedule).trim();
-  // Without this the post went out at once.
-  else if ("schedule" in fields) throw new Error("`schedule:` in the front matter is empty. Give a time, or remove the line to publish now.");
+  const timeField = ["schedule", "scheduled_at", "scheduledat"].find((name) => name in fields);
+  if (timeField) {
+    const schedule = fields.schedule ?? fields.scheduled_at ?? fields.scheduledat;
+    // Without this the post went out at once.
+    if (schedule == null || !String(schedule).trim()) throw new Error(`\`${timeField}:\` in the front matter is empty. Give a time, or remove the line to publish now.`);
+    result.schedule = String(schedule).trim();
+  }
+  if (typeof fields.timezone === "string" && fields.timezone.trim()) result.timezone = fields.timezone.trim();
 
   return result;
 }
