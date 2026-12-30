@@ -21,6 +21,14 @@ describe("lost answers and secrets", () => {
     expect(r.err).toMatch(/may still have gone through/);
   });
 
+  it("explains an answer that is not JSON", async () => {
+    routes["GET /accounts"] = () => ({ body: "<!doctype html>" });
+    const r = await run(["accounts"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("not JSON");
+    expect(r.err).not.toContain("Unexpected token");
+  });
+
   it("never prints a key it cannot send", async () => {
     const r = await run(["accounts"], { env: { SOCIAL0_API_KEY: "sk_live_SECRET\nPART" } });
     expect(r.code).toBe(1);

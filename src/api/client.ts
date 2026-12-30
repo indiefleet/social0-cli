@@ -262,6 +262,9 @@ export class Social0ApiClient {
         if (error instanceof Error && error.name === "AbortError") {
           throw new Social0ApiError(`Request timed out: ${method} ${path}${method === "GET" ? "" : MAYBE_SENT}`, 408);
         }
+        if (error instanceof SyntaxError) {
+          throw new Social0ApiError(`The server's answer is not JSON: ${method} ${path}${method === "GET" ? "" : MAYBE_SENT}`, 502);
+        }
         if (error instanceof TypeError && method !== "GET") {
           const code = (error.cause as { code?: string } | undefined)?.code;
           if (!code || !NOT_SENT_CODES.has(code)) {
