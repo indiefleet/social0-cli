@@ -144,7 +144,7 @@ export function parseMarkdownFrontMatter(content: string): {
 /** Text from a pipe to post as it is. Front matter in it was published as part of the post, and its schedule ignored. */
 export async function readPipedPost(giveUpMs?: number): Promise<string> {
   const text = await readStdin(giveUpMs);
-  if (parseMarkdownFrontMatter(text).content !== text) {
+  if (parseMarkdownFrontMatter(text).content !== text.replace(/\r\n/g, "\n")) {
     throw new Error("The piped text starts with front matter, which is only read from a file: social0 publish <file.md>. Nothing was sent.");
   }
   return text;

@@ -269,5 +269,7 @@ describe("text that is not plain UTF-8", () => {
       expect(r.err).toMatch(/social0 publish <file.md>/);
     }
     expect(writes()).toEqual([]);
+    // Windows line endings are not front matter.
+    expect((await run(["publish", "-p", "linkedin"], { stdin: "Line one\r\nLine two\r\n" })).code).toBe(0);
   });
 });

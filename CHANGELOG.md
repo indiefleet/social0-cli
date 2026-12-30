@@ -36,6 +36,19 @@ All notable changes to `social0` will be documented in this file.
 - `post init > post.json` writes a valid file
 - `--json` prints JSON for edits, deletions, replies and `import`
 - `install.sh` runs under plain `sh`, so the one-line install works on Debian and Ubuntu
+- `drafts publish --time`, an empty `--schedule ""` and an empty `schedule:` in front matter are errors: they published at once. `scheduled_at:` and `timezone:` are read, and other time fields such as `publish_at:` are refused
+- Front matter is read as YAML, so a comment or blank line no longer ends a list. A value that contains `: ` needs quotes
+- `schedule` refuses `--content` and `--platform` next to a saved post instead of ignoring them. JSON files take `timezone` and the names `export` and the API use
+- Dates such as `10.01.2027` are refused like `10/01/2027`, and "tomorrow 9am PST" is a day in PST
+- UTF-16 files are read, other encodings are refused instead of sent garbled, and front matter in piped text is refused
+- `status`, `post bulk-delete`, `webhooks test` and `doctor --json` exit with 1 when something failed. `webhooks delete` fails for an ID that does not exist
+- A 502 or 504 while publishing says the post may have gone through. Suggested next commands keep `--workspace`
+- `accounts disconnect` takes UUIDs and platform names, and refuses a name that fits several accounts. `accounts --json` has the UUIDs
+- `analytics` and `inbox`: `--since` and `--until` win over `--range`, a bare `--until` date includes that day, and failed reads are named
+- `post create`: Ctrl+C at the last question, or a refused time, leaves no draft behind
+- Works without a writable home folder when the key is in `SOCIAL0_API_KEY`, and installs where the keychain module cannot be built
+- The spinner no longer hangs on a terminal of unknown width
+- The bash completion completes file names again
 
 ## [0.3.0] - 2026-11-23
 
