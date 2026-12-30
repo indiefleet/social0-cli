@@ -63,7 +63,7 @@ export async function promptAccountSelection(message = "Which accounts should th
 }
 
 export async function promptContent(defaultValue = ""): Promise<string> {
-  requireTerminal("Pass the text with --content, or pipe it in.");
+  requireTerminal("Pass the text with --content.");
   const content = await input({
     message: "What is the post content?",
     default: defaultValue || undefined,
@@ -74,7 +74,7 @@ export async function promptContent(defaultValue = ""): Promise<string> {
 
 export async function promptSchedule(): Promise<string | undefined> {
   const schedule = await input({
-    message: "When should this post be sent? (leave blank for now)",
+    message: "When should this post be sent? (leave blank to save a draft)",
   });
   return schedule.trim() || undefined;
 }

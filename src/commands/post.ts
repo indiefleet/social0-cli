@@ -91,15 +91,13 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     const skipSchedulePrompt =
       !process.stdin.isTTY || (!!opts.content && !!opts.platform?.length);
 
-    const scheduleTime = skipSchedulePrompt
-      ? undefined
-      : await promptSchedule().catch(() => undefined);
+    const scheduleTime = skipSchedulePrompt ? undefined : await promptSchedule();
 
     if (scheduleTime) {
       const scheduledAt = (await scheduleTimeParser())(scheduleTime);
-      const draft = await createPost(payload);
+      const { scheduleContent } = await import("../api/posts.js");
       const result = await withSpinner("Scheduling...", () =>
-        schedulePost(draft.id, { scheduledAt, timezone: getTimezone() }),
+        scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
       );
       if (format !== "table") printOutput(result, format);
       else success(`Post scheduled for ${result.scheduled_at} (ID: ${result.post_id})`);
