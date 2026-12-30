@@ -4,7 +4,7 @@ import ora from "ora";
 import { publishPost, publishNow, listPosts, schedulePost } from "../api/posts.js";
 import { printOutput, success } from "../utils/output.js";
 import { exitWithError, formatApiError } from "../utils/errors.js";
-import { readStdin, parseMarkdownFrontMatter, readFileContent } from "../utils/files.js";
+import { readPipedPost, parseMarkdownFrontMatter, readFileContent } from "../utils/files.js";
 import { resolvePostId } from "../utils/ids.js";
 import {
   applyGlobalOptions,
@@ -87,7 +87,7 @@ export async function publishCommand(
 
     let content = opts.content;
     if (!content && !process.stdin.isTTY) {
-      content = await readStdin();
+      content = await readPipedPost();
     }
     if (!content) {
       content = await promptContent();

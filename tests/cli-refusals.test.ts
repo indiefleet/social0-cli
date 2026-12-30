@@ -1,10 +1,10 @@
 /** Input that used to be dropped, or failures that looked like success. */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { parseNaturalTime } from "../src/utils/dates.js";
-import { parseMarkdownFrontMatter } from "../src/utils/files.js";
+import { decodeText, parseMarkdownFrontMatter } from "../src/utils/files.js";
 import { DRAFT, JOB, ROOT, account, file, job, requests, routes, run, sent } from "./cli-harness.js";
 
 const writes = () => requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
@@ -63,7 +63,9 @@ describe("front matter", () => {
       platform_options: { x: { madeWithAi: true } },
     });
     expect(() => parse("scheduled_at:")).toThrow(/`scheduled_at:` in the front matter is empty/);
-    expect(() => parse("time: tomorrow")).toThrow(/schedule:/);
+    for (const name of ["time", "scheduled", "publish_at", "schedule at", "when"]) expect(() => parse(`${name}: tomorrow`), name).toThrow(/schedule:/);
+    expect(() => parse("schedule: tomorrow 9am\ntz: Asia/Tokyo")).toThrow(/timezone:/);
+    expect(parse("title: x\ndate: 2020-01-01").content).toBe("Hi");
   });
 
   it("is found after a blank line", () => {
@@ -245,4 +247,27 @@ it("installs where the keychain module cannot be built: it is optional", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   expect(pkg.dependencies.keytar).toBeUndefined();
   expect(pkg.optionalDependencies.keytar).toBeDefined();
+});
+
+describe("text that is not plain UTF-8", () => {
+  it("reads UTF-16 as PowerShell writes it, and refuses what it can't read", async () => {
+    const text = "---\nplatforms: linkedin\nschedule: 2099-03-10 09:00\n---\nCafé";
+    const path = file("ps.md", "");
+    writeFileSync(path, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]));
+    await run(["publish", path]);
+    expect(sent("POST", "/posts/schedule")[0]?.body).toMatchObject({ content: "Café" });
+    writeFileSync(path, Buffer.from("Caf\xe9", "latin1"));
+    const r = await run(["publish", path, "-p", "linkedin"]);
+    expect(r.err).toMatch(/not UTF-8/);
+    expect(writes()).toHaveLength(1);
+    expect(decodeText(Buffer.from("\ufeff[1]"), "x")).toBe("[1]");
+  });
+
+  it("front matter in piped text is refused, not published", async () => {
+    for (const args of [["publish", "-p", "linkedin"], ["post", "create", "-p", "linkedin"]]) {
+      const r = await run(args, { stdin: "---\nschedule: 2099-03-10 09:00\n---\nHi" });
+      expect(r.err).toMatch(/social0 publish <file.md>/);
+    }
+    expect(writes()).toEqual([]);
+  });
 });

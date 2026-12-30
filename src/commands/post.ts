@@ -8,7 +8,7 @@ import {
 } from "../api/posts.js";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { readStdin } from "../utils/files.js";
+import { readPipedPost } from "../utils/files.js";
 import { resolvePost, resolvePostId, shortId } from "../utils/ids.js";
 import {
   applyGlobalOptions,
@@ -50,7 +50,7 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     const aliases = await ensureAccounts();
     let content = opts.content;
     if (!content && !process.stdin.isTTY) {
-      content = await readStdin();
+      content = await readPipedPost();
     }
     if (!content) {
       content = await promptContent();

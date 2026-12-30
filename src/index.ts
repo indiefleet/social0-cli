@@ -49,6 +49,10 @@ import { useWorkspaceFlag } from "./config/settings.js";
 import { formatApiError } from "./utils/errors.js";
 import type { GlobalOptions } from "./types/index.js";
 
+// A terminal of unknown width (a pty nobody gave a size) says 0, and the spinner then never stops
+// clearing lines: the post was out, and the command hung.
+for (const stream of [process.stdout, process.stderr]) if (stream.isTTY && !stream.columns) stream.columns = 80;
+
 const program = new Command();
 
 program

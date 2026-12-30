@@ -41,6 +41,19 @@ export function detectMimeType(buffer: Buffer, filename: string): string {
   );
 }
 
+/**
+ * A text file or pipe as text. PowerShell's `>` and Notepad's "Unicode" write UTF-16. Any other
+ * encoding is refused: read as UTF-8 it went out with its letters replaced.
+ */
+export function decodeText(bytes: Uint8Array, source: string): string {
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : undefined;
+  try {
+    return new TextDecoder(utf16 ?? "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(`${source} is not UTF-8 text. Save it as UTF-8 and try again. Nothing was sent.`);
+  }
+}
+
 /** Piped text. With `giveUpMs`, a pipe that stays open without sending anything counts as empty. */
 export function readStdin(giveUpMs?: number): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -55,7 +68,13 @@ export function readStdin(giveUpMs?: number): Promise<string> {
       chunks.push(chunk);
     });
     process.stdin.on("end", () => clearTimeout(timer));
-    process.stdin.on("end", () => resolve(Buffer.concat(chunks).toString("utf8").trim()));
+    process.stdin.on("end", () => {
+      try {
+        resolve(decodeText(Buffer.concat(chunks), "The piped text").trim());
+      } catch (err) {
+        reject(err);
+      }
+    });
     process.stdin.on("error", reject);
   });
 }
@@ -106,8 +125,11 @@ export function parseMarkdownFrontMatter(content: string): {
     if (fields[name] && typeof fields[name] === "object") result[name] = fields[name] as Record<string, unknown>;
   }
 
-  if ("time" in fields) throw new Error("`time:` in the front matter is not read. Use `schedule:` for when to publish, or remove the line.");
-  const timeField = ["schedule", "scheduled_at", "scheduledat"].find((name) => name in fields);
+  const known = ["schedule", "scheduled_at", "scheduledat"];
+  const unread = Object.keys(fields).find((name) => !known.includes(name) && /sched|^publish[_ ]?(at|on)$|^time$|^when$/.test(name));
+  if (unread) throw new Error(`\`${unread}:\` in the front matter is not read. Use \`schedule:\` for when to publish, or remove the line.`);
+  if ("tz" in fields) throw new Error("`tz:` in the front matter is not read. Use `timezone:`, or remove the line.");
+  const timeField = known.find((name) => name in fields);
   if (timeField) {
     const schedule = fields.schedule ?? fields.scheduled_at ?? fields.scheduledat;
     // Without this the post went out at once.
@@ -119,8 +141,17 @@ export function parseMarkdownFrontMatter(content: string): {
   return result;
 }
 
+/** Text from a pipe to post as it is. Front matter in it was published as part of the post, and its schedule ignored. */
+export async function readPipedPost(giveUpMs?: number): Promise<string> {
+  const text = await readStdin(giveUpMs);
+  if (parseMarkdownFrontMatter(text).content !== text) {
+    throw new Error("The piped text starts with front matter, which is only read from a file: social0 publish <file.md>. Nothing was sent.");
+  }
+  return text;
+}
+
 export function readFileContent(path: string): string {
-  return readFileSync(path, "utf8");
+  return decodeText(readFileSync(path), path);
 }
 
 export function getFilename(path: string): string {

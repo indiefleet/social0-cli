@@ -195,7 +195,7 @@ social0 publish launch.md
 
 # From stdin
 echo "Launching today!" | social0 publish --platform twitter linkedin
-cat blog.md | social0 post create --platform linkedin
+cat note.txt | social0 post create --platform linkedin
 
 # Several files (quote the pattern)
 social0 publish "posts/*.md"

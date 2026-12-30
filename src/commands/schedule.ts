@@ -3,7 +3,7 @@ import { success } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { formatScheduleHelp } from "../utils/dates.js";
 import { resolvePostId } from "../utils/ids.js";
-import { readFileSync } from "node:fs";
+import { readFileContent } from "../utils/files.js";
 import {
   applyGlobalOptions,
   ensureAccounts,
@@ -70,7 +70,7 @@ export async function scheduleCommand(
     }
     if (target?.endsWith(".json")) {
       if (opts.time) throw new Error("A JSON file has its own times: set \"schedule\" in each item instead of passing --time.");
-      const parsed = JSON.parse(readFileSync(target, "utf8")) as unknown;
+      const parsed = JSON.parse(readFileContent(target)) as unknown;
       const batch = normalizeScheduleBatch(parsed);
       const aliases = await ensureAccounts();
       // Read every item before sending any: failing on item 3 used to leave 1

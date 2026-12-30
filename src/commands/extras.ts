@@ -1,6 +1,7 @@
 import { input, checkbox } from "@inquirer/prompts";
 import { writeProjectConfig, getProjectFilePath } from "../config/project.js";
 import { ensureAccounts, getFormat, getTimezone, report, scheduleTimeParser, sendBatch } from "./helpers.js";
+import { readFileContent } from "../utils/files.js";
 import { sanitizeForTerminal, success, truncate } from "../utils/output.js";
 import { Social0ApiError } from "../api/client.js";
 import type { GlobalOptions, OutputFormat, PostSummary } from "../types/index.js";
@@ -160,7 +161,6 @@ export async function importCommand(
   file: string | undefined,
   opts: GlobalOptions,
 ): Promise<void> {
-  const { readFileSync } = await import("node:fs");
   const { createPost, scheduleContent } = await import("../api/posts.js");
   const { resolveAccountRefs } = await import("../utils/aliases.js");
 
@@ -169,7 +169,7 @@ export async function importCommand(
     process.exit(1);
   }
 
-  const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+  const parsed = JSON.parse(readFileContent(file)) as unknown;
   const posts = Array.isArray(parsed) ? parsed : [parsed];
 
   const aliases = await ensureAccounts();
