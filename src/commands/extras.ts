@@ -92,14 +92,14 @@ export async function watchCommand(_opts: GlobalOptions): Promise<void> {
     for (const post of publishing.data) {
       if (!seen.has(post.id)) {
         seen.add(post.id);
-        console.log(`  ⟳ ${post.id} — ${preview(post, 40)}`);
+        console.log(`  ⟳ ${post.id} - ${preview(post, 40)}`);
       }
     }
     const failed = await listPosts({ status: "failed", limit: 5 });
     for (const post of failed.data) {
       if (!seen.has(`fail-${post.id}`)) {
         seen.add(`fail-${post.id}`);
-        console.log(chalk.red(`  ✗ ${post.id} — failed`));
+        console.log(chalk.red(`  ✗ ${post.id} - failed`));
       }
     }
   });
@@ -127,7 +127,7 @@ export async function logsCommand(_opts: GlobalOptions): Promise<void> {
       const ts = new Date(post.updated_at ?? Date.now()).toLocaleTimeString();
       const icon =
         post.status === "published" ? chalk.green("✓") : post.status === "failed" ? chalk.red("✗") : chalk.yellow("⟳");
-      console.log(`${chalk.dim(ts)} ${icon} ${post.status} — ${preview(post, 50)}`);
+      console.log(`${chalk.dim(ts)} ${icon} ${post.status} - ${preview(post, 50)}`);
     }
     first = false;
   });

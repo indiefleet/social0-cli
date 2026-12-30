@@ -1,5 +1,5 @@
 #!/bin/sh
-# Social0 CLI installer — https://github.com/indiefleet/social0-cli
+# Social0 CLI installer: https://github.com/indiefleet/social0-cli
 # Usage: curl -fsSL https://social0.app/install.sh | sh
 # Plain sh: the documented one-liner pipes this to `sh`, which is dash on Debian and Ubuntu.
 set -eu

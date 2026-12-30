@@ -50,7 +50,7 @@ function buildCalendarDate(
 }
 
 /**
- * Strict ISO / `YYYY-MM-DD[ HH:mm]` — no chrono guessing.
+ * Strict ISO / `YYYY-MM-DD[ HH:mm]`, no chrono guessing.
  *
  * `wall` is the time as written: read back from a local Date, an hour this
  * machine's clock change skips came out one hour later.
