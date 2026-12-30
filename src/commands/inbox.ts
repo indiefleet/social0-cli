@@ -69,7 +69,8 @@ async function buildQuery(opts: InboxOptions): Promise<InboxListQuery> {
     throw new Error("--limit must be an integer between 1 and 24.");
   }
   return {
-    range: opts.since || opts.until ? (range ?? "custom") : range,
+    // since and until are only read with range=custom.
+    range: opts.since || opts.until ? "custom" : range,
     since: opts.since,
     until: opts.until,
     accountId: opts.account ? await resolveAccountRef(opts.account) : undefined,
