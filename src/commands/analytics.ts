@@ -8,7 +8,7 @@ import { printOutput, info, warn, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { applyGlobalOptions, getFormat } from "./helpers.js";
 import { formatPlatformName } from "../utils/aliases.js";
-import { resolveAccountRef } from "./inbox-helpers.js";
+import { customRange, resolveAccountRef } from "./inbox-helpers.js";
 import {
   WINDOW_RANGES,
   type AnalyticsWindowQuery,
@@ -57,8 +57,7 @@ async function buildQuery(opts: AnalyticsOptions): Promise<AnalyticsWindowQuery>
   return {
     // since and until are only read with range=custom.
     range: opts.since || opts.until ? "custom" : range,
-    since: opts.since,
-    until: opts.until,
+    ...customRange(opts.since, opts.until),
     accountId: opts.account ? await resolveAccountRef(opts.account) : undefined,
     fresh: opts.fresh,
   };
@@ -201,6 +200,12 @@ export async function analyticsCommand(
       );
     }
 
+    // Left out of the totals: without this an outage read as no engagement.
+    const failed = data.publications.filter((p) => p.status !== "ok");
+    for (const why of new Set(failed.map((p) => `${formatPlatformName(p.platform)}: ${p.error ?? p.status}`))) {
+      const n = failed.filter((p) => `${formatPlatformName(p.platform)}: ${p.error ?? p.status}` === why).length;
+      warn(`${n} publication(s) not counted, ${why}`);
+    }
     printFooter(
       data.accounts_needing_reconnect,
       data.partial,

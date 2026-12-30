@@ -114,3 +114,19 @@ describe("--json is one JSON document", () => {
     expect(JSON.parse((await run(["accounts", "--json"])).out)[0].ACCOUNT_ID).toBe("li");
   });
 });
+
+describe("analytics", () => {
+  it("refuses a range the API would replace with the last 7 days", async () => {
+    for (const range of [["--since", "last monday"], ["--since", "2026-12-08", "--until", "2026-12-07"], ["--since", "2999-01-01"]])
+      expect((await run(["analytics", ...range])).code, range.join(" ")).toBe(1);
+    expect(requests).toEqual([]);
+  });
+
+  it("says which publications are missing from the totals", async () => {
+    const failed = { platform: "twitter_x", status: "error", error: "X rate limit reached", metrics: {} };
+    routes["GET /analytics/overview"] = () => ({
+      body: { range: "7d", since: "2026-12-24", until: "2026-12-30", totals: {}, publications: [failed, failed], by_platform: [], top_posts: [], accounts_needing_reconnect: [], partial: false, sampled: false },
+    });
+    expect((await run(["analytics"])).out).toMatch(/2 publication\(s\) not counted, twitter: X rate limit reached/);
+  });
+});

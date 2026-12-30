@@ -166,6 +166,6 @@ it("needs no writable home folder when the key comes from the environment", asyn
 it("--since is not ignored next to a preset --range", async () => {
   await run(["analytics", "--range", "28d", "--since", "2026-01-01", "--json"]);
   await run(["inbox", "--range", "28d", "--until", "2026-02-01", "--json"]);
-  expect(requests.map((r) => r.query)).toContainEqual(expect.objectContaining({ range: "custom", since: "2026-01-01" }));
-  expect(requests.map((r) => r.query)).toContainEqual(expect.objectContaining({ range: "custom", until: "2026-02-01" }));
+  expect(requests.map((r) => r.query)).toContainEqual(expect.objectContaining({ range: "custom", since: "2026-01-01T00:00:00.000Z" }));
+  expect(requests.map((r) => r.query)).toContainEqual(expect.objectContaining({ range: "custom", until: "2026-02-01T23:59:59.999Z" }));
 });

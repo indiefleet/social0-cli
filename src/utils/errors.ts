@@ -5,7 +5,7 @@ import { sanitizeForTerminal } from "./output.js";
 
 const ERROR_HINTS: Record<string, string> = {
   invalid_api_key: "Your API key is invalid or expired. Run `social0 login` to set a new key.",
-  forbidden: "You don't have permission for this action. Check your subscription plan.",
+  forbidden: "This action is not allowed for you: the message above says why.",
   not_found: "The requested resource was not found.",
   validation_error: "The request data is invalid. Check your input and try again.",
   rate_limit_exceeded: "Rate limit exceeded. Wait a moment and try again.",
@@ -19,8 +19,9 @@ export function formatApiError(err: unknown): string {
   if (err.name === "Social0ApiError") {
     const apiErr = err as Social0ApiError;
     const code = apiErr.code ?? "unknown";
-    const workspaceId = apiErr.status === 403 ? resolveWorkspaceId() : undefined;
-    // In a team workspace a 403 means the caller's role there can't do this, not a plan limit.
+    const refused = typeof apiErr.body?.error === "object" ? (apiErr.body.error.details as { required_permission?: string } | undefined) : undefined;
+    // Only a refused role names a permission: a lapsed team plan is a 403 too.
+    const workspaceId = apiErr.status === 403 && refused?.required_permission ? resolveWorkspaceId() : undefined;
     const hint = workspaceId
       ? `Your role in workspace ${workspaceId} does not allow this. See \`social0 workspaces\` for your permissions, or switch back with \`social0 workspaces use --personal\`.`
       : ERROR_HINTS[code];

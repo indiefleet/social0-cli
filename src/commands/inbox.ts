@@ -19,7 +19,7 @@ import {
 import { exitWithError } from "../utils/errors.js";
 import { applyGlobalOptions, getFormat, report } from "./helpers.js";
 import { formatPlatformName, normalizePlatformName } from "../utils/aliases.js";
-import { resolveAccountRef } from "./inbox-helpers.js";
+import { customRange, resolveAccountRef } from "./inbox-helpers.js";
 import { fetchWithOneAutoPage, isEmptyPageWithMore } from "../api/paging.js";
 import {
   WINDOW_RANGES,
@@ -71,8 +71,7 @@ async function buildQuery(opts: InboxOptions): Promise<InboxListQuery> {
   return {
     // since and until are only read with range=custom.
     range: opts.since || opts.until ? "custom" : range,
-    since: opts.since,
-    until: opts.until,
+    ...customRange(opts.since, opts.until),
     accountId: opts.account ? await resolveAccountRef(opts.account) : undefined,
     platform: opts.platform ? normalizePlatformName(opts.platform) : undefined,
     before: opts.before,

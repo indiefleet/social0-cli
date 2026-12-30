@@ -170,7 +170,7 @@ describe("windows", () => {
   it("treats --since / --until as a custom range", async () => {
     for (const [command, path] of [["analytics", "/analytics/overview"], ["inbox", "/inbox/comments"]] as const) {
       await run([command, "--since", "2026-01-01", "--until", "2026-02-01"]);
-      expect(sent("GET", path)[0]?.query).toMatchObject({ range: "custom", since: "2026-01-01" });
+      expect(sent("GET", path)[0]?.query).toMatchObject({ range: "custom", since: "2026-01-01T00:00:00.000Z", until: "2026-02-01T23:59:59.999Z" });
     }
   });
 });

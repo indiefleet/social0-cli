@@ -19,3 +19,20 @@ export async function resolveAccountRef(ref: string): Promise<string> {
   }
   return id;
 }
+
+/**
+ * --since / --until as sent. A bare date means that whole day (UTC): the API reads it as midnight,
+ * which left the last day out. What it cannot use it would quietly replace with the last 7 days.
+ */
+export function customRange(since: string | undefined, until: string | undefined): { since?: string; until?: string } {
+  const day = (value: string | undefined, time: string) =>
+    value && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? `${value.trim()}T${time}Z` : value;
+  const from = day(since, "00:00:00.000");
+  const to = day(until, "23:59:59.999");
+  for (const [name, value] of [["--since", from], ["--until", to]] as const) {
+    if (value && Number.isNaN(Date.parse(value))) throw new Error(`${name} "${value}" is not an ISO 8601 date, such as 2026-12-07.`);
+  }
+  if (from && Date.parse(from) >= Date.now()) throw new Error(`--since "${since}" is in the future.`);
+  if (from && to && Date.parse(from) >= Date.parse(to)) throw new Error(`--since "${since}" is not before --until "${until}".`);
+  return { since: from, until: to };
+}
