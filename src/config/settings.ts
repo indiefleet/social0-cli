@@ -63,6 +63,19 @@ export function resolveApiUrl(override?: string): string {
   return url.replace(/\/$/, "").endsWith("/v1") ? url.replace(/\/$/, "") : `${url.replace(/\/$/, "")}/v1`;
 }
 
+let workspaceFlag: string | undefined;
+
+/** --workspace of this run. Kept apart from SOCIAL0_WORKSPACE_ID, which the next command sees as well. */
+export function useWorkspaceFlag(id: string): void {
+  workspaceFlag = id;
+  process.env.SOCIAL0_WORKSPACE_ID = id;
+}
+
+/** A command to print for the user to run next. Without the workspace it looked in the personal posts and found nothing. */
+export function nextCommand(command: string): string {
+  return workspaceFlag ? `${command} --workspace ${workspaceFlag}` : command;
+}
+
 /** Team workspace to act in: --workspace (via env) > SOCIAL0_WORKSPACE_ID > `workspaces use`. Empty = personal. */
 export function resolveWorkspaceId(): string | undefined {
   return process.env.SOCIAL0_WORKSPACE_ID || loadConfig().defaultWorkspace || undefined;

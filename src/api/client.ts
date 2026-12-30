@@ -1,5 +1,5 @@
 import { checkApiKey, getApiKey } from "../config/credentials.js";
-import { resolveApiUrl, getRequestTimeoutMs, getMaxRetries, resolveWorkspaceId } from "../config/settings.js";
+import { resolveApiUrl, getRequestTimeoutMs, getMaxRetries, nextCommand, resolveWorkspaceId } from "../config/settings.js";
 import type { ApiErrorBody } from "../types/index.js";
 import { logVerbose, parseRetryAfterMs, sleep, redactUrlForLog } from "../utils/verbose.js";
 
@@ -70,7 +70,7 @@ function maybeSent(path: string): string {
       : path.startsWith("/posts")
         ? "social0 post list"
         : undefined;
-  return check ? `. It may still have gone through: check \`${check}\` before running it again` : ". It may still have gone through";
+  return check ? `. It may still have gone through: check \`${nextCommand(check)}\` before running it again` : ". It may still have gone through";
 }
 
 /** `/me`, `/workspaces` and `/webhooks*` are account-level: the server answers 400 to `workspace_id` there. */
@@ -251,7 +251,7 @@ export class Social0ApiClient {
         if (!response.ok) {
           const body = await parseJsonSafe(response);
           // A failing server or gateway may have made the post first. A 503 in JSON says nothing went out.
-          const unsure = method !== "GET" && response.status >= 500 && !(response.status === 503 && typeof body?.error === "object");
+          const unsure = method !== "GET" && response.status >= 500 && response.status !== 501 && !(response.status === 503 && typeof body?.error === "object");
           const message = errorMessage(body, response.status);
           throw new Social0ApiError(
             unsure ? `${message.replace(/\.$/, "")}${maybeSent(path)}` : message,

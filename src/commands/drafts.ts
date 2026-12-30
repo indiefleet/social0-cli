@@ -13,6 +13,7 @@ import {
   report,
   scheduleTimeParser,
 } from "./helpers.js";
+import { nextCommand } from "../config/settings.js";
 import type { GlobalOptions } from "../types/index.js";
 
 export async function draftsCommand(
@@ -39,8 +40,8 @@ export async function draftsCommand(
       printOutput(rows, "table");
       if (result.data.length > 0) {
         console.log("");
-        console.log("  social0 drafts publish <id>");
-        console.log("  social0 drafts schedule <id> --time \"tomorrow 9am\"");
+        console.log(`  ${nextCommand("social0 drafts publish <id>")}`);
+        console.log(`  ${nextCommand('social0 drafts schedule <id> --time "tomorrow 9am"')}`);
       }
       return;
     }

@@ -118,7 +118,7 @@ export async function logsCommand(_opts: GlobalOptions): Promise<void> {
   let first = true;
 
   await pollForever(async () => {
-    const posts = await listPosts({ limit: 10 });
+    const posts = await listPosts({ limit: 100 });
     for (const post of posts.data) {
       const version = `${post.status} ${post.updated_at}`;
       const changed = lastSeen.get(post.id) !== version;

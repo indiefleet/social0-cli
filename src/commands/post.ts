@@ -28,6 +28,7 @@ import {
   resolveAccountRefs,
   formatPlatformName,
 } from "../utils/aliases.js";
+import { nextCommand } from "../config/settings.js";
 import type { GlobalOptions } from "../types/index.js";
 
 interface PostCreateOptions extends GlobalOptions {
@@ -110,8 +111,8 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     } else {
       success(`Draft created (ID: ${result.id})`);
       console.log("");
-      console.log(`  Publish now:    social0 publish ${result.id}`);
-      console.log(`  Schedule:       social0 schedule ${result.id} --time "tomorrow 9am"`);
+      console.log(`  Publish now:    ${nextCommand(`social0 publish ${result.id}`)}`);
+      console.log(`  Schedule:       ${nextCommand(`social0 schedule ${result.id} --time "tomorrow 9am"`)}`);
     }
   } catch (err) {
     exitWithError(err);

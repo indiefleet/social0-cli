@@ -78,9 +78,14 @@ export async function accountsCommand(
         process.exit(1);
       }
       const aliases = await ensureAccounts();
+      // For a name, publishing picks the active account; here that would remove the one that works.
+      const named = aliases.filter((a) => a.account.platform === normalizePlatformName(arg));
+      if (named.length > 1) {
+        throw new Error(`Several ${formatPlatformName(named[0].account.platform)} accounts are connected: ${named.map((a) => `${a.alias} (${a.account.username ?? "Unknown"})`).join(", ")}. Use the account ID.`);
+      }
       const accountId = resolveAccountRefs([arg], aliases.map((a) => a.account))[0];
       const account = aliases.find((a) => a.account.id === accountId);
-      const label = account ? formatPlatformName(account.account.platform) : arg;
+      const label = account ? `${formatPlatformName(account.account.platform)}${account.account.username ? ` @${account.account.username}` : ""}` : arg;
       if (!opts.yes) {
         const confirmed = await confirmAction(`Disconnect ${label} (account ${arg})?`);
         if (!confirmed) {

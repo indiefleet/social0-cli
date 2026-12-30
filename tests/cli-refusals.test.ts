@@ -3,7 +3,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { parseNaturalTime } from "../src/utils/dates.js";
 import { parseMarkdownFrontMatter } from "../src/utils/files.js";
-import { DRAFT, JOB, file, job, requests, routes, run, sent } from "./cli-harness.js";
+import { DRAFT, JOB, account, file, job, requests, routes, run, sent } from "./cli-harness.js";
 
 const writes = () => requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
 
@@ -159,5 +159,40 @@ describe("piped text and account names", () => {
     expect((await run(["accounts", "disconnect", "instagram", "--yes"])).code).toBe(0);
     expect(sent("DELETE", "/accounts/ig")).toHaveLength(1);
     expect((await run(["accounts", "disconnect", "9", "--yes"])).code).toBe(1);
+  });
+});
+
+describe("next steps and accounts by name", () => {
+  it("disconnect by name never picks one of several accounts, and says which one it removes", async () => {
+    const dead = { ...account("old", "linkedin", 1), is_active: false, token_status: "expired" };
+    routes["GET /accounts"] = () => ({ body: { data: [dead, account("li", "linkedin", 2), account("ig", "instagram", 3)] } });
+    routes["DELETE /accounts/ig"] = () => ({ status: 204 });
+    const r = await run(["accounts", "disconnect", "linkedin", "--yes"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/1 \(old\), 2 \(li\)/);
+    expect(writes()).toEqual([]);
+    expect((await run(["accounts", "disconnect", "ig", "--yes"])).out).toContain("@ig");
+  });
+
+  it("commands to run next stay in the workspace of --workspace", async () => {
+    const WS = "77777777-7777-4777-8777-777777777777";
+    routes["POST /posts/publish"] = () => ({ status: 504 });
+    const args = ["publish", "-c", "x", "-p", "linkedin"];
+    expect((await run([...args, "--workspace", WS])).err).toContain(`social0 post list --workspace ${WS}`);
+    expect((await run(args)).err).toContain("`social0 post list`");
+    expect((await run(["post", "create", "-c", "x", "-p", "linkedin", "--workspace", WS])).out).toContain(`--workspace ${WS}`);
+  });
+
+  it("a feature a server does not have did not maybe run", async () => {
+    routes[`GET /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });
+    routes[`PUT /posts/${DRAFT}/auto-repost`] = () => ({ status: 501, body: { error: { code: "not_available", message: "Hosted only." } } });
+    expect((await run(["post", "auto-repost", DRAFT, "--interval", "24"])).err).not.toMatch(/may still/);
+  });
+
+  it("logs watches more than the ten newest posts", async () => {
+    const posts = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, status: "scheduled", content: `post ${i}`, updated_at: "2026-01-01T00:00:00Z" }));
+    routes["GET /posts"] = (r) => ({ body: { data: posts.slice(0, Number(r.query.limit)), pagination: { page: 1, total: 30, total_pages: 1 } } });
+    await run(["logs"], { timeoutMs: 3000 });
+    expect(requests[0]?.query.limit).toBe("100");
   });
 });

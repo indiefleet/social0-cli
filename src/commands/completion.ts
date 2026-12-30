@@ -62,7 +62,7 @@ _social0_completions() {
       ;;
   esac
 }
-complete -F _social0_completions social0
+complete -o default -F _social0_completions social0
 `;
 }
 

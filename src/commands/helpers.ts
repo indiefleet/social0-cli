@@ -16,7 +16,7 @@ import {
   formatPlatformName,
   setAccountCache,
 } from "../utils/aliases.js";
-import { loadConfig } from "../config/settings.js";
+import { loadConfig, nextCommand } from "../config/settings.js";
 
 export function applyGlobalOptions(opts: GlobalOptions): void {
   setVerbose(!!opts.verbose);
@@ -177,12 +177,12 @@ export async function finishPublish(
   } catch (err) {
     spinner.fail("Could not check the publish status.");
     throw new Error(
-      `${formatApiError(err)}\n\nThe post was already accepted, so do not publish it again. Check it with:\n  social0 status ${queued.tracking_id}`,
+      `${formatApiError(err)}\n\nThe post was already accepted, so do not publish it again. Check it with:\n  ${nextCommand(`social0 status ${queued.tracking_id}`)}`,
     );
   }
 
   // Publishing a failed or partial post again sends it to the failed accounts only.
-  const retry = `To send it again to the failed accounts only: social0 publish ${final.post_id}`;
+  const retry = `To send it again to the failed accounts only: ${nextCommand(`social0 publish ${final.post_id}`)}`;
   if (final.status === "failed") {
     spinner.fail(sanitizeForTerminal(`Publishing failed${final.failure_reason ? `: ${final.failure_reason}` : "."}`));
     process.exitCode = 1;

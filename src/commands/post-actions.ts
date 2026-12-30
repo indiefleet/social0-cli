@@ -14,6 +14,7 @@ import { resolvePostId } from "../utils/ids.js";
 import { formatPlatformName } from "../utils/aliases.js";
 import { applyGlobalOptions, confirmAction, getFormat, report, withSpinner } from "./helpers.js";
 import { resolveAccountRef } from "./inbox-helpers.js";
+import { nextCommand } from "../config/settings.js";
 import type { GlobalOptions } from "../types/index.js";
 
 export async function postBulkDeleteCommand(
@@ -62,7 +63,7 @@ export async function postAgainCommand(postId: string, opts: GlobalOptions): Pro
     report(opts, `Posting again as ${result.post_id}`, result);
     if (getFormat(opts) === "table") {
       if (result.warning) warn(result.warning);
-      if (result.tracking_id) console.log(`  Track it:  social0 status ${result.tracking_id} --watch`);
+      if (result.tracking_id) console.log(`  Track it:  ${nextCommand(`social0 status ${result.tracking_id} --watch`)}`);
     }
   } catch (err) {
     exitWithError(err);

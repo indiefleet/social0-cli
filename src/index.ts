@@ -45,6 +45,7 @@ import {
   importCommand,
 } from "./commands/extras.js";
 import { generateCompletion } from "./commands/completion.js";
+import { useWorkspaceFlag } from "./config/settings.js";
 import { formatApiError } from "./utils/errors.js";
 import type { GlobalOptions } from "./types/index.js";
 
@@ -71,7 +72,7 @@ program
       process.env.SOCIAL0_API_URL = opts.apiUrl;
     }
     if (opts.workspace) {
-      process.env.SOCIAL0_WORKSPACE_ID = opts.workspace;
+      useWorkspaceFlag(opts.workspace);
     }
   });
 
