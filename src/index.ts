@@ -214,7 +214,7 @@ postCmd
 postCmd
   .command("again <id>")
   .alias("post-again")
-  .description("Publish a published post again as a new post (retry failed accounts from the dashboard)")
+  .description("Publish a published post again as a new post (retry failed accounts: social0 publish <id>)")
   .action(async (id, _, cmd) => {
     await postAgainCommand(id, globalOpts(cmd));
   });
@@ -375,6 +375,7 @@ program
   .option("-t, --text <text>", "Reply text")
   .option("-m, --media <id>", "Media upload ID to attach")
   .option("--unlike", "With `like`: remove the like instead")
+  .option("--cursor <cursor>", "With `dm`: older messages, using next_cursor")
   .option("--peer <id>", "DM peer id (only needed when the platform omits it)")
   .action(async (action, id, opts, cmd) => {
     await inboxCommand(action, id, { ...globalOpts(cmd), ...opts });

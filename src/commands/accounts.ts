@@ -8,10 +8,12 @@ import {
   formatAccountsTable,
   getFormat,
   confirmAction,
+  report,
 } from "./helpers.js";
 import {
   resolveAliasToId,
   formatPlatformName,
+  normalizePlatformName,
   setAccountCache,
 } from "../utils/aliases.js";
 import type { GlobalOptions } from "../types/index.js";
@@ -34,7 +36,7 @@ export async function accountsCommand(
         console.log("  Connect an account:");
         console.log("    social0 accounts connect linkedin");
         console.log("    social0 accounts connect instagram");
-        console.log("  X and Bluesky: https://social0.app/dashboard/connections");
+        console.log("  X, Bluesky and Mastodon: https://social0.app/dashboard/connections");
         return;
       }
       printOutput(formatAccountsTable(aliases), format);
@@ -49,12 +51,12 @@ export async function accountsCommand(
     if (action === "connect") {
       if (!arg) {
         console.error("Usage: social0 accounts connect <platform>");
-        const linkable = SUPPORTED_PLATFORMS.filter((p) => p !== "twitter_x" && p !== "bluesky");
+        const linkable = SUPPORTED_PLATFORMS.filter((p) => p !== "twitter_x" && p !== "bluesky" && p !== "mastodon");
         console.error(`Platforms: ${linkable.map(formatPlatformName).join(", ")}`);
-        console.error("Connect X and Bluesky at https://social0.app/dashboard/connections");
+        console.error("Connect X, Bluesky and Mastodon at https://social0.app/dashboard/connections");
         process.exit(1);
       }
-      const platform = arg.toLowerCase().replace(/^twitter$/, "twitter_x");
+      const platform = normalizePlatformName(arg);
       const result = await connectAccount(platform);
       success("Authorization URL generated.");
       console.log("");
@@ -88,7 +90,7 @@ export async function accountsCommand(
       }
       await disconnectAccount(accountId);
       setAccountCache([]);
-      success(`Disconnected account #${arg} (${label}).`);
+      report(opts, `Disconnected account #${arg} (${label}).`, { id: accountId, disconnected: true });
       return;
     }
 

@@ -4,7 +4,7 @@ import ora from "ora";
 import { uploadMediaBuffer } from "../api/media.js";
 import { printOutput, success } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { guessMimeType } from "../utils/files.js";
+import { detectMimeType } from "../utils/files.js";
 import { applyGlobalOptions, getFormat } from "./helpers.js";
 import type { GlobalOptions } from "../types/index.js";
 
@@ -21,12 +21,17 @@ export async function uploadCommand(
   }
 
   const results: Array<{ filename: string; id: string; url: string }> = [];
+  const printResults = () =>
+    printOutput(
+      format === "table" ? results.map((r) => ({ FILENAME: r.filename, "MEDIA ID": r.id, URL: r.url })) : results,
+      format,
+    );
 
   try {
     for (const file of files) {
       const filename = basename(file);
       const buffer = readFileSync(file);
-      const mimeType = guessMimeType(filename);
+      const mimeType = detectMimeType(buffer, filename);
       const spinner = ora(`Uploading ${filename}...`).start();
 
       const result = await uploadMediaBuffer({
@@ -42,15 +47,10 @@ export async function uploadCommand(
       results.push({ filename, id: result.id, url: result.url });
     }
 
-    if (format === "table") {
-      printOutput(
-        results.map((r) => ({ FILENAME: r.filename, "MEDIA ID": r.id, URL: r.url })),
-        "table",
-      );
-    } else {
-      printOutput(results, format);
-    }
+    printResults();
   } catch (err) {
+    // The files before this one are uploaded: without their IDs they are lost.
+    if (results.length > 0) printResults();
     exitWithError(err);
   }
 }

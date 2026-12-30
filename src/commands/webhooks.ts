@@ -11,7 +11,7 @@ import {
 } from "../api/webhooks.js";
 import { printOutput, success, info, warn } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { applyGlobalOptions, confirmAction, getFormat, withSpinner } from "./helpers.js";
+import { applyGlobalOptions, confirmAction, getFormat, report, withSpinner } from "./helpers.js";
 import type { GlobalOptions } from "../types/index.js";
 
 interface WebhooksOptions extends GlobalOptions {
@@ -99,7 +99,7 @@ export async function webhooksCommand(
     if (action === "delete") {
       if (!opts.yes && !(await confirmAction(`Delete webhook ${id}?`))) return;
       await withSpinner("Deleting webhook...", () => deleteWebhook(id));
-      success("Webhook deleted.");
+      report(opts, "Webhook deleted.", { id, deleted: true });
       return;
     }
 

@@ -65,10 +65,17 @@ function decryptWithPassphrase(ciphertext: string, passphrase: string): string {
   return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
 }
 
+class PassphraseNeededError extends Error {
+  constructor() {
+    super("The stored key is protected by a passphrase and there is no terminal to ask on. Set SOCIAL0_CREDENTIAL_PASSPHRASE or SOCIAL0_API_KEY.");
+  }
+}
+
 async function resolvePassphrase(confirmCreate = false): Promise<string> {
   const env = process.env.SOCIAL0_CREDENTIAL_PASSPHRASE;
   if (env) return env;
   if (sessionPassphrase) return sessionPassphrase;
+  if (!process.stdin.isTTY) throw new PassphraseNeededError();
 
   const pass = await password({
     message: confirmCreate
@@ -168,8 +175,14 @@ export async function storeApiKey(
 }
 
 export async function getApiKey(): Promise<string | null> {
-  const env = process.env.SOCIAL0_API_KEY;
-  if (env) return env;
+  const env = process.env.SOCIAL0_API_KEY?.trim();
+  if (env) {
+    // Sent as a header: fetch refuses such a key, and its error quotes it in full.
+    if (/[^\x21-\x7e]/.test(env)) {
+      throw new Error("SOCIAL0_API_KEY contains a space, a line break or another character no key has. Set it again.");
+    }
+    return env;
+  }
 
   const keytar = await tryKeytar();
   if (keytar) {
@@ -185,7 +198,8 @@ export async function getApiKey(): Promise<string | null> {
     try {
       const passphrase = await resolvePassphrase();
       return decryptWithPassphrase(readFileSync(encryptedPath(), "utf8"), passphrase);
-    } catch {
+    } catch (err) {
+      if (err instanceof PassphraseNeededError) throw err;
       throw new Error(
         "Could not decrypt credentials (wrong passphrase?). Try again, or run `social0 logout` then `social0 login`.",
       );

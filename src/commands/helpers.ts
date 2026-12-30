@@ -6,7 +6,9 @@ import { setVerbose } from "../utils/verbose.js";
 import { listAccounts } from "../api/accounts.js";
 import { pollUntilComplete } from "../api/jobs.js";
 import { formatApiError } from "../utils/errors.js";
-import { printOutput, sanitizeForTerminal } from "../utils/output.js";
+import { getMe } from "../api/me.js";
+import { parseNaturalTime } from "../utils/dates.js";
+import { printOutput, sanitizeForTerminal, success } from "../utils/output.js";
 import {
   buildAliases,
   formatAccountLabel,
@@ -29,7 +31,16 @@ export async function ensureAccounts(): Promise<ReturnType<typeof buildAliases>>
   return buildAliases(accounts);
 }
 
+/**
+ * Prompts need a person. Without a terminal (CI, an agent's shell) they waited
+ * forever, or took a stray newline as "yes, all accounts".
+ */
+export function requireTerminal(instead: string): void {
+  if (!process.stdin.isTTY) throw new Error(`There is no terminal to ask on. ${instead}`);
+}
+
 export async function promptAccountSelection(message = "Which accounts should this post be sent to?"): Promise<string[]> {
+  requireTerminal("Name the accounts with --platform (see `social0 accounts`).");
   const aliases = await ensureAccounts();
   if (aliases.length === 0) {
     throw new Error("No connected accounts. Run `social0 accounts connect <platform>` first.");
@@ -52,6 +63,7 @@ export async function promptAccountSelection(message = "Which accounts should th
 }
 
 export async function promptContent(defaultValue = ""): Promise<string> {
+  requireTerminal("Pass the text with --content, or pipe it in.");
   const content = await input({
     message: "What is the post content?",
     default: defaultValue || undefined,
@@ -68,6 +80,7 @@ export async function promptSchedule(): Promise<string | undefined> {
 }
 
 export async function promptApiKey(): Promise<string> {
+  requireTerminal('Pipe the key in (`echo "sk_live_..." | social0 login`) or set SOCIAL0_API_KEY.');
   const key = await password({
     message: "Enter your Social0 API key (sk_live_...)",
     mask: "•",
@@ -107,7 +120,28 @@ export function getTimezone(): string {
   return loadConfig().defaultTimezone;
 }
 
+/**
+ * Read schedule times in the timezone they will be scheduled in. For "default"
+ * that is the one set in the dashboard; if it cannot be read, this machine's.
+ */
+export async function scheduleTimeParser(): Promise<(input: string) => string> {
+  const timezone = getTimezone();
+  const zone =
+    timezone === "default"
+      ? await getMe().then((me) => me.timezone, () => undefined)
+      : timezone;
+  return (input) => parseNaturalTime(input, timezone, zone);
+}
+
+/** `result` as JSON or YAML when asked, else the one-line `message`. */
+export function report(opts: GlobalOptions, message: string, result: unknown): void {
+  const format = getFormat(opts);
+  if (format === "table") success(message);
+  else printOutput(result ?? {}, format);
+}
+
 export async function confirmAction(message: string): Promise<boolean> {
+  requireTerminal("Add --yes to confirm.");
   return confirm({ message, default: false });
 }
 
@@ -140,11 +174,12 @@ export async function finishPublish(
     );
   }
 
-  // The API cannot re-send to an account that already failed; only the dashboard can.
-  const retry = "Retry the failed accounts from the post in your Social0 dashboard.";
+  // Publishing a failed or partial post again sends it to the failed accounts only.
+  const retry = `To send it again to the failed accounts only: social0 publish ${final.post_id}`;
   if (final.status === "failed") {
     spinner.fail(sanitizeForTerminal(`Publishing failed${final.failure_reason ? `: ${final.failure_reason}` : "."}`));
     process.exitCode = 1;
+    if (final.post_id) console.error(retry);
   } else if (final.status === "partial") {
     spinner.warn(`Published to some accounts, others failed. ${retry}`);
   } else if (queued.warning) {

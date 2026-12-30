@@ -140,7 +140,7 @@ export async function duplicatePost(postId: string): Promise<{ id: string }> {
   return getClient().post(`/posts/${postId}/duplicate`, undefined, { idempotencyKey: randomUUID() });
 }
 
-/** Republish a published/partial post as a new post (failed accounts are retried from the dashboard). */
+/** Republish a published/partial post as a new post (`publishPost` retries the failed accounts of a post). */
 export async function postAgain(postId: string): Promise<PostAgainResult> {
   return getClient().post(`/posts/${postId}/post-again`, undefined, { idempotencyKey: randomUUID() });
 }

@@ -1,7 +1,7 @@
 import { schedulePost, scheduleContent } from "../api/posts.js";
 import { success } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { parseNaturalTime, formatScheduleHelp } from "../utils/dates.js";
+import { formatScheduleHelp } from "../utils/dates.js";
 import { resolvePostId } from "../utils/ids.js";
 import { readFileSync } from "node:fs";
 import {
@@ -13,6 +13,7 @@ import {
   withSpinner,
   getTimezone,
   sendBatch,
+  scheduleTimeParser,
 } from "./helpers.js";
 import { resolveAccountRefs } from "../utils/aliases.js";
 import { printOutput } from "../utils/output.js";
@@ -28,6 +29,9 @@ interface ScheduleItem {
   content: string;
   platforms: Array<string | number>;
   schedule: string;
+  media?: string[];
+  metadata?: Record<string, unknown>;
+  platform_options?: Record<string, unknown>;
 }
 
 function normalizeScheduleBatch(parsed: unknown): ScheduleItem[] {
@@ -60,10 +64,14 @@ export async function scheduleCommand(
       const aliases = await ensureAccounts();
       // Read every item before sending any: failing on item 3 used to leave 1
       // and 2 scheduled, and fixing the file and re-running scheduled them twice.
+      const parseTime = await scheduleTimeParser();
       const payloads = batch.map((item) => ({
         content: item.content,
+        media: item.media,
+        metadata: item.metadata,
+        platform_options: item.platform_options,
         platforms: resolveAccountRefs(item.platforms.map(String), aliases.map((a) => a.account)),
-        scheduledAt: parseNaturalTime(item.schedule, getTimezone()),
+        scheduledAt: parseTime(item.schedule),
         timezone: getTimezone(),
       }));
       const results = await sendBatch(payloads, async (payload) => {
@@ -82,7 +90,7 @@ export async function scheduleCommand(
       process.exit(1);
     }
 
-    const scheduledAt = parseNaturalTime(opts.time, getTimezone());
+    const scheduledAt = (await scheduleTimeParser())(opts.time);
 
     if (target) {
       const postId = await resolvePostId(target);

@@ -59,9 +59,7 @@ export function setConfigValue(key: keyof CliConfig, value: string): void {
 }
 
 export function resolveApiUrl(override?: string): string {
-  const env = process.env.SOCIAL0_API_URL;
-  const config = loadConfig().apiUrl;
-  const url = override ?? env ?? config;
+  const url = override || process.env.SOCIAL0_API_URL?.trim() || loadConfig().apiUrl || DEFAULT_CONFIG.apiUrl;
   return url.replace(/\/$/, "").endsWith("/v1") ? url.replace(/\/$/, "") : `${url.replace(/\/$/, "")}/v1`;
 }
 

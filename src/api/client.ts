@@ -50,6 +50,18 @@ interface RequestOptions {
   apiUrl?: string;
 }
 
+/** Failures that happen before a request leaves, so it cannot have run. */
+const NOT_SENT_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+const MAYBE_SENT = ". It may still have gone through: check `social0 post list` before running it again";
+
 /** `/me`, `/workspaces` and `/webhooks*` are account-level: the server answers 400 to `workspace_id` there. */
 const UNSCOPED_PATH = /^\/(me|workspaces|webhooks)(\/|$)/;
 
@@ -248,11 +260,13 @@ export class Social0ApiClient {
       } catch (error) {
         if (error instanceof Social0ApiError) throw error;
         if (error instanceof Error && error.name === "AbortError") {
-          const note =
-            method === "GET"
-              ? ""
-              : ". It may still have gone through: check `social0 post list` before running it again";
-          throw new Social0ApiError(`Request timed out: ${method} ${path}${note}`, 408);
+          throw new Social0ApiError(`Request timed out: ${method} ${path}${method === "GET" ? "" : MAYBE_SENT}`, 408);
+        }
+        if (error instanceof TypeError && method !== "GET") {
+          const code = (error.cause as { code?: string } | undefined)?.code;
+          if (!code || !NOT_SENT_CODES.has(code)) {
+            throw new Error(`The connection was lost${code ? ` (${code})` : ""}: ${method} ${path}${MAYBE_SENT}`);
+          }
         }
         throw error;
       } finally {

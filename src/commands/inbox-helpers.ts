@@ -1,8 +1,6 @@
 import { ensureAccounts } from "./helpers.js";
 import { resolveAccountRefs } from "../utils/aliases.js";
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuid } from "../utils/uuid.js";
 
 /**
  * Accept a raw account UUID, the numeric alias from `social0 accounts`, or a
@@ -10,7 +8,7 @@ const UUID_RE =
  */
 export async function resolveAccountRef(ref: string): Promise<string> {
   const trimmed = ref.trim();
-  if (UUID_RE.test(trimmed)) return trimmed;
+  if (isUuid(trimmed)) return trimmed;
   const aliases = await ensureAccounts();
   const ids = resolveAccountRefs([trimmed], aliases.map((a) => a.account));
   const id = ids[0];

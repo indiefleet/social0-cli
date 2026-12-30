@@ -2,7 +2,6 @@ import { listPosts, deletePost, publishPost, schedulePost } from "../api/posts.j
 import ora from "ora";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { parseNaturalTime } from "../utils/dates.js";
 import { resolvePostId, shortId } from "../utils/ids.js";
 import {
   applyGlobalOptions,
@@ -11,6 +10,8 @@ import {
   confirmAction,
   getTimezone,
   finishPublish,
+  report,
+  scheduleTimeParser,
 } from "./helpers.js";
 import type { GlobalOptions } from "../types/index.js";
 
@@ -30,8 +31,7 @@ export async function draftsCommand(
         return;
       }
 
-      const rows = result.data.map((p, i) => ({
-        "#": i + 1,
+      const rows = result.data.map((p) => ({
         ID: p.id,
         CONTENT: truncate(p.content, 60),
         CREATED: p.created_at ? new Date(p.created_at).toLocaleDateString() : "—",
@@ -58,7 +58,7 @@ export async function draftsCommand(
         if (!confirmed) return;
       }
       await withSpinner("Deleting...", () => deletePost(id));
-      success("Draft deleted.");
+      report(opts, "Draft deleted.", { id, deleted: true });
       return;
     }
 
@@ -74,7 +74,7 @@ export async function draftsCommand(
         console.error("Usage: social0 drafts schedule <id> --time <when>");
         process.exit(1);
       }
-      const scheduledAt = parseNaturalTime(opts.time, getTimezone());
+      const scheduledAt = (await scheduleTimeParser())(opts.time);
       const result = await withSpinner("Scheduling...", () =>
         schedulePost(id, { scheduledAt, timezone: getTimezone() }),
       );

@@ -20,6 +20,21 @@ All notable changes to `social0` will be documented in this file.
 - Large uploads get a timeout that fits their size
 - API validation errors show the rejected fields; errors in `export`, `import`, `link`, `watch` and `logs` no longer print a stack trace or get swallowed
 - Credential storage works with the module shape Node gives `keytar`
+- `drafts publish 1`, `drafts delete 1` and `publish 1` acted on whichever post had an ID starting with 1. A shortened post ID now needs at least 6 characters, and `drafts` no longer numbers its rows
+- "today" and "tomorrow" are days in the timezone the post is scheduled in, not on this machine, and an hour skipped by this machine's clock change is kept
+- Media listed in a markdown file's front matter, and `media`, `metadata` and `platform_options` in JSON files, are sent instead of dropped. Front matter also takes `[a, b]` lists and quotes
+- A markdown file starting with a byte order mark no longer publishes its front matter as the post
+- `publish "posts/*.md"` works, sends nothing when a file is broken, and fails when nothing matches. `publish file.json` says which command reads it
+- Without a terminal, a missing `--platform`, `--content` or `--yes` is an error instead of a prompt that waits forever
+- A connection lost while publishing says the post may still have gone through
+- An API key with a line break inside is refused without being printed. An empty `SOCIAL0_API_URL` means the default
+- A failed or partly published post says how to retry only the failed accounts: `social0 publish <id>`
+- `--platform` takes account UUIDs, and the same short names work on `accounts connect` and `inbox`
+- `inbox dm` says when older messages exist and pages to them with `--cursor`. Replies show the warning when only part was sent
+- `upload` reads the type from the file's contents, and prints the IDs of the files already uploaded when a later one fails
+- `watch` and `logs` check every 15 seconds and report a rate limit; they used up the hourly request limit that publishing shares. `logs` no longer misses changes when this machine's clock is off
+- `--json` prints JSON for edits, deletions, replies and `import`
+- `install.sh` runs under plain `sh`, so the one-line install works on Debian and Ubuntu
 
 ## [0.3.0] - 2026-11-23
 

@@ -17,20 +17,8 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** Format a local Date as wall-clock ISO without UTC conversion. */
-export function formatLocalWallClock(date: Date, timezone = "default"): string {
-  const y = date.getFullYear();
-  const m = pad2(date.getMonth() + 1);
-  const d = pad2(date.getDate());
-  const hh = pad2(date.getHours());
-  const mm = pad2(date.getMinutes());
-  const ss = pad2(date.getSeconds());
-  const base = `${y}-${m}-${d}T${hh}:${mm}:${ss}`;
-  return timezone === "default" ? `${base}+default` : base;
-}
-
-function assertFuture(date: Date, input: string): void {
-  if (date.getTime() <= Date.now()) {
+function assertFuture(date: Date, input: string, now = new Date()): void {
+  if (date.getTime() <= now.getTime()) {
     throw new Error(`Scheduled time must be in the future: "${input}"`);
   }
 }
@@ -61,59 +49,47 @@ function buildCalendarDate(
   return target;
 }
 
-/** Strict ISO / `YYYY-MM-DD[ HH:mm]` — no chrono guessing. */
-function parseExplicitIso(raw: string, trimmed: string): { date: Date; passthrough?: string } | null {
-  // Date-only → that day at 9:00 local
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const [y, m, d] = trimmed.split("-").map(Number);
-    return { date: buildCalendarDate(y, m - 1, d, 9, 0, raw) };
-  }
+/**
+ * Strict ISO / `YYYY-MM-DD[ HH:mm]` — no chrono guessing.
+ *
+ * `wall` is the time as written: read back from a local Date, an hour this
+ * machine's clock change skips came out one hour later.
+ */
+function parseExplicitIso(
+  raw: string,
+  trimmed: string,
+): { date: Date; instant?: boolean; wall: string } | null {
+  const at = (y: string, m: string, d: string, h = "09", min = "00", sec = "00") => ({
+    date: buildCalendarDate(Number(y), Number(m) - 1, Number(d), Number(h), Number(min), raw),
+    wall: `${y}-${m}-${d}T${h.padStart(2, "0")}:${min}:${sec}`,
+  });
+
+  // Date-only → that day at 9:00
+  const day = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (day) return at(day[1], day[2], day[3]);
 
   // YYYY-MM-DD HH:mm[:ss]
   const space = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  if (space) {
-    return {
-      date: buildCalendarDate(
-        Number(space[1]),
-        Number(space[2]) - 1,
-        Number(space[3]),
-        Number(space[4]),
-        Number(space[5]),
-        raw,
-      ),
-    };
-  }
+  if (space) return at(space[1], space[2], space[3], space[4], space[5], space[6]);
 
   // Full ISO with T (optional Z / offset / +default)
   const isoT = trimmed.match(
     /^(\d{4})-(\d{2})-(\d{2})t(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(z|[+-]\d{2}:?\d{2}|\+default)?$/i,
   );
-  if (isoT) {
-    const date = buildCalendarDate(
-      Number(isoT[1]),
-      Number(isoT[2]) - 1,
-      Number(isoT[3]),
-      Number(isoT[4]),
-      Number(isoT[5]),
-      raw,
-    );
-    if (isoT[7]) {
-      // With Z or an offset it is that instant, whatever this machine's zone is.
-      const exact = isoT[7] !== "+default";
-      return { date: exact ? new Date(raw) : date, passthrough: raw };
-    }
-    return { date };
-  }
-
-  return null;
+  if (!isoT) return null;
+  const wall = at(isoT[1], isoT[2], isoT[3], isoT[4], isoT[5], isoT[6]);
+  if (!isoT[7]) return wall;
+  if (isoT[7] === "+default") return { ...wall, wall: `${wall.wall}+default` };
+  // With Z or an offset it is that instant, whatever this machine's zone is.
+  return { date: new Date(raw), instant: true, wall: raw };
 }
 
 /**
  * chrono must consume the entire phrase. Partial hits are the silent-wrong-date class
  * (e.g. "Aug 32 2026 9am" matching only "9am").
  */
-function parseWithChrono(raw: string, trimmed: string): { date: Date; exact: boolean } {
-  const results = chrono.parse(trimmed, new Date(), { forwardDate: true });
+function parseWithChrono(raw: string, trimmed: string, now: Date): { date: Date; exact: boolean; wall: string } {
+  const results = chrono.parse(trimmed, now, { forwardDate: true });
   if (results.length === 0) parseFail(raw);
 
   const hit = results[0]!;
@@ -127,10 +103,48 @@ function parseWithChrono(raw: string, trimmed: string): { date: Date; exact: boo
   // already catch it. Still validate the Date components when year/month/day were implied.
   // chrono is certain of the offset for "in 2 hours" and "9am EST": those are
   // instants, not a wall clock to be read again in the configured timezone.
-  return { date: hit.start.date(), exact: hit.start.isCertain("timezoneOffset") };
+  // `wall` from the parts, not from the Date: "in 2 days at 3pm" across this
+  // machine's clock change came back as 4pm.
+  const part = (name: "year" | "month" | "day" | "hour" | "minute" | "second") => pad2(hit.start.get(name) ?? 0);
+  return {
+    date: hit.start.date(),
+    exact: hit.start.isCertain("timezoneOffset"),
+    wall: `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}`,
+  };
 }
 
-export function parseNaturalTime(input: string, timezone = "default"): string {
+/** The clock on the wall in `zone` right now, as this machine's local fields. */
+function wallClockNow(zone: string | undefined): Date {
+  const now = new Date();
+  if (!zone) return now;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }).formatToParts(now);
+    const field = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    return new Date(field("year"), field("month") - 1, field("day"), field("hour"), field("minute"), field("second"));
+  } catch {
+    return now; // Not a zone this machine knows: the API answers for it.
+  }
+}
+
+/**
+ * `timezone` is what the API is told ("default" or an IANA name); `zone` is the
+ * IANA zone behind it. "tomorrow" and "today 8pm" are days there, not on this
+ * machine: from a server on UTC they used to land a day off in the evening.
+ */
+export function parseNaturalTime(
+  input: string,
+  timezone = "default",
+  zone: string | undefined = timezone === "default" ? undefined : timezone,
+): string {
   const raw = input.trim();
   if (!raw) parseFail(input);
   const trimmed = raw.toLowerCase();
@@ -148,15 +162,20 @@ export function parseNaturalTime(input: string, timezone = "default"): string {
 
   const explicit = parseExplicitIso(raw, trimmed);
   if (explicit) {
-    assertFuture(explicit.date, input);
-    if (explicit.passthrough) return explicit.passthrough;
-    return formatLocalWallClock(explicit.date, timezone);
+    assertFuture(explicit.date, input, explicit.instant ? undefined : wallClockNow(zone));
+    const floating = !explicit.instant && timezone === "default" && !explicit.wall.endsWith("+default");
+    return floating ? `${explicit.wall}+default` : explicit.wall;
   }
 
-  const { date, exact } = parseWithChrono(raw, trimmed);
-  assertFuture(date, input);
-  if (exact) return date.toISOString();
-  return formatLocalWallClock(date, timezone);
+  const exact = parseWithChrono(raw, trimmed, new Date());
+  if (exact.exact) {
+    assertFuture(exact.date, input);
+    return exact.date.toISOString();
+  }
+  const now = wallClockNow(zone);
+  const { date, wall } = parseWithChrono(raw, trimmed, now);
+  assertFuture(date, input, now);
+  return timezone === "default" ? `${wall}+default` : wall;
 }
 
 export function formatScheduleHelp(): string {

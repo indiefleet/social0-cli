@@ -8,7 +8,6 @@ import {
 } from "../api/posts.js";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { parseNaturalTime } from "../utils/dates.js";
 import { resolvePost, resolvePostId, shortId } from "../utils/ids.js";
 import { readStdin } from "../utils/files.js";
 import {
@@ -22,6 +21,8 @@ import {
   confirmAction,
   getTimezone,
   finishPublish,
+  report,
+  scheduleTimeParser,
 } from "./helpers.js";
 import {
   resolveAccountRefs,
@@ -76,7 +77,7 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     }
 
     if (opts.schedule) {
-      const scheduledAt = parseNaturalTime(opts.schedule, getTimezone());
+      const scheduledAt = (await scheduleTimeParser())(opts.schedule);
       const { scheduleContent } = await import("../api/posts.js");
       const result = await withSpinner("Scheduling...", () =>
         scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
@@ -95,7 +96,7 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
       : await promptSchedule().catch(() => undefined);
 
     if (scheduleTime) {
-      const scheduledAt = parseNaturalTime(scheduleTime, getTimezone());
+      const scheduledAt = (await scheduleTimeParser())(scheduleTime);
       const draft = await createPost(payload);
       const result = await withSpinner("Scheduling...", () =>
         schedulePost(draft.id, { scheduledAt, timezone: getTimezone() }),
@@ -198,18 +199,19 @@ export async function postEditCommand(
       const content = await promptContent();
       payload.content = content;
     }
+    let updated: unknown;
     if (payload.content || payload.platforms) {
-      await withSpinner("Updating post...", () => updatePost(id, payload));
+      updated = await withSpinner("Updating post...", () => updatePost(id, payload));
     }
     if (opts.time) {
-      const scheduledAt = parseNaturalTime(opts.time, getTimezone());
+      const scheduledAt = (await scheduleTimeParser())(opts.time);
       const result = await withSpinner("Rescheduling...", () =>
         schedulePost(id, { scheduledAt, timezone: getTimezone() }),
       );
-      success(`Post scheduled for ${result.scheduled_at}`);
+      report(opts, `Post scheduled for ${result.scheduled_at}`, result);
       return;
     }
-    success("Post updated.");
+    report(opts, "Post updated.", updated);
   } catch (err) {
     exitWithError(err);
   }
@@ -228,7 +230,7 @@ export async function postDeleteCommand(
       if (!confirmed) return;
     }
     await withSpinner("Deleting...", () => deletePost(id));
-    success("Post deleted.");
+    report(opts, "Post deleted.", { id, deleted: true });
   } catch (err) {
     exitWithError(err);
   }

@@ -12,16 +12,9 @@ import { printOutput, success, warn } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { resolvePostId } from "../utils/ids.js";
 import { formatPlatformName } from "../utils/aliases.js";
-import { applyGlobalOptions, confirmAction, getFormat, withSpinner } from "./helpers.js";
+import { applyGlobalOptions, confirmAction, getFormat, report, withSpinner } from "./helpers.js";
 import { resolveAccountRef } from "./inbox-helpers.js";
 import type { GlobalOptions } from "../types/index.js";
-
-/** Print `result` as JSON/YAML when asked, else the one-line `message`. */
-function report(opts: GlobalOptions, message: string, result: unknown): void {
-  const format = getFormat(opts);
-  if (format === "table") success(message);
-  else printOutput(result ?? {}, format);
-}
 
 export async function postBulkDeleteCommand(
   refs: string[],
