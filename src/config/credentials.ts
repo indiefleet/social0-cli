@@ -174,15 +174,18 @@ export async function storeApiKey(
   }
 }
 
+/** Sent as a header: fetch refuses such a key, and its error quotes it in full. */
+export function checkApiKey(key: string): void {
+  if (/[^\x21-\x7e]/.test(key)) {
+    throw new Error(
+      "The API key contains a space, a line break or another character no key has. Set SOCIAL0_API_KEY again, or run `social0 login`.",
+    );
+  }
+}
+
 export async function getApiKey(): Promise<string | null> {
   const env = process.env.SOCIAL0_API_KEY?.trim();
-  if (env) {
-    // Sent as a header: fetch refuses such a key, and its error quotes it in full.
-    if (/[^\x21-\x7e]/.test(env)) {
-      throw new Error("SOCIAL0_API_KEY contains a space, a line break or another character no key has. Set it again.");
-    }
-    return env;
-  }
+  if (env) return env;
 
   const keytar = await tryKeytar();
   if (keytar) {

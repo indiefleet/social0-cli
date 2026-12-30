@@ -161,6 +161,8 @@ export async function finishPublish(
   spinner: Ora,
   queued: { tracking_id: string; warning?: string },
   format: OutputFormat,
+  /** Collects the result instead of printing it: several files are one JSON document. */
+  collect?: unknown[],
 ): Promise<void> {
   let final: JobStatusResponse;
   try {
@@ -190,7 +192,8 @@ export async function finishPublish(
   if (queued.warning) console.error(sanitizeForTerminal(queued.warning));
 
   if (format !== "table") {
-    printOutput(final, format);
+    if (collect) collect.push(final);
+    else printOutput(final, format);
     return;
   }
   console.log("");

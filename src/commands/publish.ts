@@ -168,6 +168,7 @@ async function publishMarkdownFiles(files: string[], opts: PublishOptions): Prom
   }
 
   const accepted: string[] = [];
+  const results: unknown[] | undefined = files.length > 1 && format !== "table" ? [] : undefined;
   for (const { file, payload, scheduledAt } of posts) {
     try {
       if (scheduledAt) {
@@ -175,19 +176,22 @@ async function publishMarkdownFiles(files: string[], opts: PublishOptions): Prom
           scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
         );
         accepted.push(file);
-        if (format !== "table") printOutput(result, format);
+        if (results) results.push(result);
+        else if (format !== "table") printOutput(result, format);
         else success(`Scheduled for ${result.scheduled_at}`);
       } else {
         const spinner = ora("Publishing...").start();
         const result = await publishNow(payload);
         accepted.push(file);
-        await finishPublish(spinner, result, format);
+        await finishPublish(spinner, result, format, results);
       }
     } catch (err) {
+      if (results?.length) printOutput(results, format);
       if (files.length === 1 || accepted.length === 0) throw err;
       throw new Error(
         `${file}: ${formatApiError(err)}\n\nAlready sent, so leave these out when you run it again: ${accepted.join(", ")}`,
       );
     }
   }
+  if (results) printOutput(results, format);
 }

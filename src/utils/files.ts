@@ -1,3 +1,4 @@
+import YAML from "yaml";
 import { readFileSync } from "node:fs";
 import { extname, basename } from "node:path";
 
@@ -53,16 +54,10 @@ export function readStdin(): Promise<string> {
   });
 }
 
-/** `name:` in front matter as a list: one item per line, `[a, b]`, or `a, b`. */
-function frontMatterList(frontMatter: string, name: string): string[] | undefined {
-  const clean = (item: string) =>
-    item.replace(/(^|\s)#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2").trim();
-  const block = new RegExp(`^${name}:[ \\t]*(?:#.*)?\\n((?:[ \\t]*-.*(?:\\n|$))+)`, "m").exec(frontMatter);
-  const inline = new RegExp(`^${name}:[ \\t]*(\\S.*)$`, "m").exec(frontMatter);
-  const items = block
-    ? block[1].split("\n").map((line) => clean(line.replace(/^\s*-/, "")))
-    : (inline ? clean(inline[1]).replace(/^\[|\]$/g, "").split(",") : []).map(clean);
-  const present = items.filter(Boolean);
+/** A front matter value as a list: a YAML list, or `a, b`. */
+function frontMatterList(value: unknown): string[] | undefined {
+  const items = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : value == null ? [] : [value];
+  const present = items.map((item) => String(item ?? "").trim()).filter(Boolean);
   return present.length > 0 ? present : undefined;
 }
 
@@ -78,17 +73,29 @@ export function parseMarkdownFrontMatter(content: string): {
   const match = text.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n([\s\S]*))?$/);
   if (!match) return { content: text.trim() };
 
-  const frontMatter = match[1];
-  const body = (match[2] ?? "").trim();
-  const result: ReturnType<typeof parseMarkdownFrontMatter> = { content: body };
+  let parsed: unknown;
+  try {
+    parsed = YAML.parse(match[1]);
+  } catch (err) {
+    throw new Error(`The front matter is not valid YAML: ${(err as Error).message.split("\n")[0]}\nPut quotes around a value that contains ": " or starts with a special character.`);
+  }
+  // Text between two rules, not front matter.
+  if (typeof parsed === "string") return { content: text.trim() };
+  const fields = Object.fromEntries(
+    Object.entries((parsed ?? {}) as Record<string, unknown>).map(([name, value]) => [name.toLowerCase(), value]),
+  );
 
-  const platforms = frontMatterList(frontMatter, "platforms");
+  const result: ReturnType<typeof parseMarkdownFrontMatter> = { content: (match[2] ?? "").trim() };
+  const platforms = frontMatterList(fields.platforms);
   if (platforms) result.platforms = platforms;
-  const media = frontMatterList(frontMatter, "media");
+  const media = frontMatterList(fields.media);
   if (media) result.media = media;
 
-  const schedule = /^schedule:[ \t]*(\S.*)$/m.exec(frontMatter)?.[1].trim().replace(/^(["'])(.*)\1$/, "$2");
-  if (schedule) result.schedule = schedule;
+  if ("schedule" in fields) {
+    // Without this the post went out at once.
+    if (fields.schedule == null || !String(fields.schedule).trim()) throw new Error("`schedule:` in the front matter is empty. Give a time, or remove the line to publish now.");
+    result.schedule = String(fields.schedule).trim();
+  }
 
   return result;
 }

@@ -58,7 +58,11 @@ export async function scheduleCommand(
   const format = getFormat(opts);
 
   try {
+    if (target && (opts.content || opts.platform?.length)) {
+      throw new Error("--content and --platform do not apply to a saved post or a file. Change it first (`social0 post edit <id>`), then schedule it.");
+    }
     if (target?.endsWith(".json")) {
+      if (opts.time) throw new Error("A JSON file has its own times: set \"schedule\" in each item instead of passing --time.");
       const parsed = JSON.parse(readFileSync(target, "utf8")) as unknown;
       const batch = normalizeScheduleBatch(parsed);
       const aliases = await ensureAccounts();

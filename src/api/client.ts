@@ -1,4 +1,4 @@
-import { getApiKey } from "../config/credentials.js";
+import { checkApiKey, getApiKey } from "../config/credentials.js";
 import { resolveApiUrl, getRequestTimeoutMs, getMaxRetries, resolveWorkspaceId } from "../config/settings.js";
 import type { ApiErrorBody } from "../types/index.js";
 import { logVerbose, parseRetryAfterMs, sleep, redactUrlForLog } from "../utils/verbose.js";
@@ -119,9 +119,11 @@ export class Social0ApiClient {
         401,
       );
     }
+    checkApiKey(this.apiKey);
   }
 
   setApiKey(key: string): void {
+    checkApiKey(key);
     this.apiKey = key;
   }
 
@@ -237,8 +239,11 @@ export class Social0ApiClient {
 
         if (!response.ok) {
           const body = await parseJsonSafe(response);
+          // A failing server or gateway may have made the post first. A 503 in JSON says nothing went out.
+          const unsure = method !== "GET" && response.status >= 500 && !(response.status === 503 && typeof body?.error === "object");
+          const message = errorMessage(body, response.status);
           throw new Social0ApiError(
-            errorMessage(body, response.status),
+            unsure ? `${message.replace(/\.$/, "")}${MAYBE_SENT}` : message,
             response.status,
             body,
             response.status === 429

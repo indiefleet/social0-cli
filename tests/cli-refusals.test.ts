@@ -1,0 +1,116 @@
+/** Input that used to be dropped, or failures that looked like success. */
+
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { parseNaturalTime } from "../src/utils/dates.js";
+import { parseMarkdownFrontMatter } from "../src/utils/files.js";
+import { DRAFT, JOB, file, job, requests, routes, run, sent } from "./cli-harness.js";
+
+const writes = () => requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
+
+describe("nothing goes out when the command contradicts itself", () => {
+  it.each([
+    [["drafts", "publish", DRAFT, "--time", "tomorrow 9am"], /drafts schedule/],
+    [["publish", "-c", "x", "-p", "linkedin", "--schedule", ""], /--schedule is empty/],
+    [["publish", "-c", "x", "-p", "linkedin", "--workspace", ""], /--workspace is empty/],
+    [["schedule", DRAFT, "-t", "tomorrow 9am", "-c", "new text"], /do not apply/],
+    [["schedule", DRAFT, "-t", "tomorrow 9am", "-p", "instagram"], /do not apply/],
+    [["schedule", "p.json", "-t", "tomorrow 9am"], /its own times/],
+    [["post", "edit", DRAFT, "-c", "new", "-t", "12/01/2027"], /Ambiguous/],
+  ])("%j", async (args, message) => {
+    routes[`GET /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });
+    const r = await run(args);
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(message);
+    expect(writes()).toEqual([]);
+  });
+
+  it("waits for no one on the menu without a terminal", async () => {
+    const r = await run([], { keepStdinOpen: true });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/no terminal/);
+  });
+});
+
+describe("front matter", () => {
+  const parse = (yaml: string) => parseMarkdownFrontMatter(`---\n${yaml}\n---\nHi`);
+
+  it("keeps every entry around comments and blank lines", () => {
+    expect(parse("platforms:\n  - linkedin\n  # - tiktok\n  - twitter\nmedia:\n  - m1\n\n  - m2")).toEqual({
+      content: "Hi",
+      platforms: ["linkedin", "twitter"],
+      media: ["m1", "m2"],
+    });
+  });
+
+  it("reads the schedule however it is written, and refuses an empty one", () => {
+    expect(parse("Schedule: tomorrow 9am").schedule).toBe("tomorrow 9am");
+    expect(parse("schedule:\n  tomorrow 9am").schedule).toBe("tomorrow 9am");
+    expect(parse("schedule: 2027-01-02 09:00").schedule).toBe("2027-01-02 09:00");
+    expect(() => parse("schedule:")).toThrow(/empty/);
+    expect(() => parse("title: a: b")).toThrow(/not valid YAML/);
+  });
+
+  it("publishes text between two rules as text", () => {
+    expect(parseMarkdownFrontMatter("---\nJust a thought\n---\nHi").content).toBe("---\nJust a thought\n---\nHi");
+  });
+});
+
+describe("times", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("refuses dotted and dashed dates, which could be either day or month first", () => {
+    for (const t of ["10.01.2099 09:00", "5-1-2099 9am"]) expect(() => parseNaturalTime(t)).toThrow(/Ambiguous/);
+    expect(parseNaturalTime("2099-08-10 14:00")).toBe("2099-08-10T14:00:00+default");
+  });
+
+  it("counts days in the timezone written after the time", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime("2026-12-31T02:00:00Z"); // 18:00 on Dec 30 in PST
+    expect(parseNaturalTime("tomorrow 9am PST")).toBe("2026-12-31T17:00:00.000Z");
+    expect(parseNaturalTime("today 8pm PST")).toBe("2026-12-31T04:00:00.000Z");
+    expect(parseNaturalTime("in 2 hours")).toBe("2026-12-31T04:00:00.000Z");
+  });
+});
+
+describe("failures", () => {
+  it("a failing gateway says the post may exist; a refusal does not", async () => {
+    const publish = () => run(["publish", "-c", "x", "-p", "linkedin"]);
+    routes["POST /posts/publish"] = () => ({ status: 504, body: undefined });
+    expect((await publish()).err).toMatch(/may still have gone through/);
+    routes["POST /posts/publish"] = () => ({ status: 503, body: { error: { code: "unavailable", message: "Try later" } } });
+    expect((await publish()).err).not.toMatch(/may still/);
+    routes["POST /posts/publish"] = () => ({ status: 400, body: { error: { code: "validation_error", message: "No" } } });
+    expect((await publish()).err).not.toMatch(/may still/);
+  });
+
+  it("login does not print a key with a line break in it", async () => {
+    const r = await run(["login", "--skip-passphrase"], { stdin: "sk_live_SECRETA\nsk_live_SECRETB\n", env: { SOCIAL0_API_KEY: undefined } });
+    expect(r.code).toBe(1);
+    expect(r.out + r.err).not.toMatch(/SECRET/);
+    expect(r.err).toMatch(/line break/);
+  });
+
+  it("exit with 1", async () => {
+    routes[`GET /jobs/${JOB}`] = () => ({ body: job("failed") });
+    routes["POST /posts/bulk-delete"] = () => ({ body: { deleted: [], failed: [{ id: DRAFT, error: "live" }] } });
+    routes[`GET /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });
+    routes["POST /webhooks/w1/test"] = () => ({ body: { status: "failed", response_status: 500, error: "x" } });
+    routes["GET /accounts"] = () => ({ status: 401, body: { error: { code: "invalid_api_key", message: "No" } } });
+    for (const args of [["status", JOB], ["status", JOB, "--json"], ["post", "bulk-delete", DRAFT, "-y"], ["webhooks", "test", "w1"], ["doctor", "--json"]])
+      expect((await run(args)).code, args.join(" ")).toBe(1);
+  });
+});
+
+describe("--json is one JSON document", () => {
+  it("for several files, an authorization link and accounts with their IDs", async () => {
+    const a = file("ja.md", "---\nplatforms: linkedin\n---\nA");
+    file("jb.md", "---\nplatforms: linkedin\nschedule: tomorrow 9am\n---\nB");
+    const both = await run(["publish", a.replace("ja.md", "j*.md"), "--json"]);
+    expect(JSON.parse(both.out)).toHaveLength(2);
+    expect(sent("POST", "/posts/publish")).toHaveLength(1);
+
+    routes["POST /accounts/connect"] = () => ({ body: { authorization_url: "https://x" } });
+    expect(JSON.parse((await run(["accounts", "connect", "linkedin", "--json"])).out).authorization_url).toBe("https://x");
+    expect(JSON.parse((await run(["accounts", "--json"])).out)[0].ACCOUNT_ID).toBe("li");
+  });
+});

@@ -39,7 +39,8 @@ export async function accountsCommand(
         console.log("  X, Bluesky and Mastodon: https://social0.app/dashboard/connections");
         return;
       }
-      printOutput(formatAccountsTable(aliases), format);
+      const rows = formatAccountsTable(aliases);
+      printOutput(format === "table" ? rows : rows.map((row, i) => ({ ...row, ACCOUNT_ID: aliases[i].account.id })), format);
       if (format === "table") {
         console.log("");
         console.log(chalk.dim("  Use account IDs (1, 2, 3...) or platform names when creating posts."));
@@ -58,6 +59,10 @@ export async function accountsCommand(
       }
       const platform = normalizePlatformName(arg);
       const result = await connectAccount(platform);
+      if (format !== "table") {
+        printOutput(result, format);
+        return;
+      }
       success("Authorization URL generated.");
       console.log("");
       console.log(result.authorization_url);

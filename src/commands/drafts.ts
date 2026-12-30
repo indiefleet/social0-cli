@@ -63,6 +63,7 @@ export async function draftsCommand(
     }
 
     if (action === "publish") {
+      if (opts.time) throw new Error("`drafts publish` publishes now. To post later: social0 drafts schedule <id> --time <when>");
       const spinner = ora("Publishing draft...").start();
       const result = await publishPost(id);
       await finishPublish(spinner, result, format);

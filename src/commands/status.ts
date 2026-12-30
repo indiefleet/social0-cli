@@ -21,6 +21,7 @@ export async function statusCommand(
         spinner.text = renderStatusLine(status);
       });
       spinner.stop();
+      if (final.status === "failed") process.exitCode = 1;
 
       if (format === "table") {
         console.log("");
@@ -41,6 +42,7 @@ export async function statusCommand(
     }
 
     const status = await getJobStatus(trackingId);
+    if (status.status === "failed") process.exitCode = 1;
     printOutput(status, format);
   } catch (err) {
     exitWithError(err);

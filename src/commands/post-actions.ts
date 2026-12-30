@@ -27,6 +27,7 @@ export async function postBulkDeleteCommand(
       return;
     }
     const result = await withSpinner("Deleting...", () => bulkDeletePosts(ids));
+    if (result.failed.length) process.exitCode = 1;
     const format = getFormat(opts);
     if (format !== "table") {
       printOutput(result, format);

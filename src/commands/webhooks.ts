@@ -129,6 +129,7 @@ export async function webhooksCommand(
 
     if (action === "test") {
       const result = await withSpinner("Sending test event...", () => testWebhook(id));
+      if (result.status !== "delivered") process.exitCode = 1;
       if (format !== "table") return printOutput(result, format);
       if (result.status === "delivered") success(`Delivered (HTTP ${result.response_status}).`);
       else warn(`Delivery ${result.status}${result.response_status ? ` (HTTP ${result.response_status})` : ""}: ${result.error ?? "no error message"}`);

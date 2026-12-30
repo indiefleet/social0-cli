@@ -60,8 +60,13 @@ program
   .option("--verbose", "Verbose logging")
   .option("--api-url <url>", "Override API URL")
   .option("--workspace <id>", "Act in a team workspace (see `social0 workspaces`)")
-  .hook("preAction", (thisCommand) => {
+  .hook("preAction", (thisCommand, actionCommand) => {
     const opts = thisCommand.opts<GlobalOptions & { workspace?: string }>();
+    // An unset variable in a script: ignoring it published at once, or in another workspace.
+    const given: Record<string, unknown> = actionCommand.optsWithGlobals();
+    for (const name of ["schedule", "time", "workspace"]) {
+      if (typeof given[name] === "string" && !given[name].trim()) throw new Error(`--${name} is empty. Nothing was done.`);
+    }
     if (opts.apiUrl) {
       process.env.SOCIAL0_API_URL = opts.apiUrl;
     }

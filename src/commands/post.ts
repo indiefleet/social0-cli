@@ -197,12 +197,13 @@ export async function postEditCommand(
       const content = await promptContent();
       payload.content = content;
     }
+    // Read the time first: a bad one must not leave the text changed and the command failed.
+    const scheduledAt = opts.time ? (await scheduleTimeParser())(opts.time) : undefined;
     let updated: unknown;
     if (payload.content || payload.platforms) {
       updated = await withSpinner("Updating post...", () => updatePost(id, payload));
     }
-    if (opts.time) {
-      const scheduledAt = (await scheduleTimeParser())(opts.time);
+    if (scheduledAt) {
       const result = await withSpinner("Rescheduling...", () =>
         schedulePost(id, { scheduledAt, timezone: getTimezone() }),
       );

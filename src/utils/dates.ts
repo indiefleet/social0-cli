@@ -88,7 +88,7 @@ function parseExplicitIso(
  * chrono must consume the entire phrase. Partial hits are the silent-wrong-date class
  * (e.g. "Aug 32 2026 9am" matching only "9am").
  */
-function parseWithChrono(raw: string, trimmed: string, now: Date): { date: Date; exact: boolean; wall: string } {
+function parseWithChrono(raw: string, trimmed: string, now: Date | chrono.ParsingReference): { date: Date; exact: boolean; offset: number | undefined; wall: string } {
   const results = chrono.parse(trimmed, now, { forwardDate: true });
   if (results.length === 0) parseFail(raw);
 
@@ -109,6 +109,7 @@ function parseWithChrono(raw: string, trimmed: string, now: Date): { date: Date;
   return {
     date: hit.start.date(),
     exact: hit.start.isCertain("timezoneOffset"),
+    offset: hit.start.get("timezoneOffset") ?? undefined,
     wall: `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}`,
   };
 }
@@ -150,7 +151,7 @@ export function parseNaturalTime(
   const trimmed = raw.toLowerCase();
 
   // Locale-ambiguous — force ISO or month name (same stance as refusing to guess)
-  if (/\d{1,2}\/\d{1,2}(\/\d{2,4})?/.test(trimmed)) {
+  if (/\d{1,2}\/\d{1,2}(\/\d{2,4})?|(?<!\d)\d{1,2}([.-])\d{1,2}\2\d{2,4}/.test(trimmed)) {
     throw new Error(
       `Ambiguous date format: "${input}". Use ISO (2026-08-10 09:00) or a month name (Aug 10 2026 9am).\n${formatScheduleHelp()}`,
     );
@@ -167,8 +168,10 @@ export function parseNaturalTime(
     return floating ? `${explicit.wall}+default` : explicit.wall;
   }
 
-  const exact = parseWithChrono(raw, trimmed, new Date());
+  let exact = parseWithChrono(raw, trimmed, new Date());
   if (exact.exact) {
+    // "tomorrow 9am PST" is a day in PST, not on this machine.
+    exact = parseWithChrono(raw, trimmed, { instant: new Date(), timezone: exact.offset });
     assertFuture(exact.date, input);
     return exact.date.toISOString();
   }
