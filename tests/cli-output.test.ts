@@ -155,3 +155,10 @@ describe("install.sh", () => {
     expect(readFileSync(log, "utf8")).toContain("install -g social0");
   });
 });
+
+it("needs no writable home folder when the key comes from the environment", async () => {
+  const home = file("not-a-folder", "");
+  const r = await run(["accounts", "--json"], { env: { HOME: home, USERPROFILE: home } });
+  expect(r.err).toBe("");
+  expect(JSON.parse(r.out)).toHaveLength(2);
+});

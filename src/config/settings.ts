@@ -26,8 +26,8 @@ export function ensureConfigDir(): void {
   }
 }
 
+/** Only reads: with the key in SOCIAL0_API_KEY, a home folder that cannot be written (containers, CI) is fine. */
 export function loadConfig(): CliConfig {
-  ensureConfigDir();
   if (!existsSync(CONFIG_FILE)) {
     return { ...DEFAULT_CONFIG };
   }
