@@ -116,7 +116,7 @@ describe("without a terminal", () => {
       [["schedule", "-t", "2099-01-02 09:00", "-p", "linkedin"], "--content"],
       [["post", "delete", DRAFT], "--yes"],
     ] as const) {
-      const r = await run([...args], { keepStdinOpen: true, timeoutMs: 5000 });
+      const r = await run([...args], { keepStdinOpen: true, timeoutMs: 15_000 });
       expect(r.code, args.join(" ")).toBe(1);
       expect(r.err).toContain(flag);
     }

@@ -5,6 +5,7 @@ import { resolveOutputFormat } from "../config/settings.js";
 import { setVerbose } from "../utils/verbose.js";
 import { listAccounts } from "../api/accounts.js";
 import { pollUntilComplete } from "../api/jobs.js";
+import { readStdin } from "../utils/files.js";
 import { formatApiError } from "../utils/errors.js";
 import { getMe } from "../api/me.js";
 import { parseNaturalTime } from "../utils/dates.js";
@@ -63,7 +64,11 @@ export async function promptAccountSelection(message = "Which accounts should th
 }
 
 export async function promptContent(defaultValue = ""): Promise<string> {
-  requireTerminal("Pass the text with --content.");
+  if (!process.stdin.isTTY) {
+    const piped = await readStdin(10_000);
+    if (piped) return piped;
+  }
+  requireTerminal("Pass the text with --content, or pipe it in.");
   const content = await input({
     message: "What is the post content?",
     default: defaultValue || undefined,

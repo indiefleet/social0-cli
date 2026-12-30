@@ -41,14 +41,20 @@ export function detectMimeType(buffer: Buffer, filename: string): string {
   );
 }
 
-export function readStdin(): Promise<string> {
+/** Piped text. With `giveUpMs`, a pipe that stays open without sending anything counts as empty. */
+export function readStdin(giveUpMs?: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (process.stdin.isTTY) {
+    if (process.stdin.isTTY || process.stdin.readableEnded) {
       resolve("");
       return;
     }
     const chunks: Buffer[] = [];
-    process.stdin.on("data", (chunk: Buffer) => chunks.push(chunk));
+    const timer = giveUpMs === undefined ? undefined : setTimeout(() => resolve(""), giveUpMs);
+    process.stdin.on("data", (chunk: Buffer) => {
+      clearTimeout(timer);
+      chunks.push(chunk);
+    });
+    process.stdin.on("end", () => clearTimeout(timer));
     process.stdin.on("end", () => resolve(Buffer.concat(chunks).toString("utf8").trim()));
     process.stdin.on("error", reject);
   });
@@ -80,7 +86,8 @@ export function parseMarkdownFrontMatter(content: string): {
     throw new Error(`The front matter is not valid YAML: ${(err as Error).message.split("\n")[0]}\nPut quotes around a value that contains ": " or starts with a special character.`);
   }
   // Text between two rules, not front matter.
-  if (typeof parsed === "string") return { content: text.trim() };
+  const blank = match[1].split("\n").every((line) => !line.trim());
+  if (!blank && (!parsed || typeof parsed !== "object" || Array.isArray(parsed))) return { content: text.trim() };
   const fields = Object.fromEntries(
     Object.entries((parsed ?? {}) as Record<string, unknown>).map(([name, value]) => [name.toLowerCase(), value]),
   );

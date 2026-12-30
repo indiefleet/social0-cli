@@ -11,7 +11,7 @@ import {
   report,
 } from "./helpers.js";
 import {
-  resolveAliasToId,
+  resolveAccountRefs,
   formatPlatformName,
   normalizePlatformName,
   setAccountCache,
@@ -74,20 +74,15 @@ export async function accountsCommand(
     if (action === "disconnect") {
       if (!arg) {
         console.error("Usage: social0 accounts disconnect <id>");
-        console.error("  Use the numeric ID from `social0 accounts` (e.g. 1, 2, 3)");
+        console.error("  Use the ID from `social0 accounts` (1, 2, 3), the account UUID or the platform name");
         process.exit(1);
       }
       const aliases = await ensureAccounts();
-      const aliasNum = Number(arg);
-      const accountId = resolveAliasToId(aliasNum, aliases.map((a) => a.account));
-      if (!accountId) {
-        console.error(`Account ID ${arg} not found. Run \`social0 accounts\` to see available IDs.`);
-        process.exit(1);
-      }
-      const account = aliases.find((a) => a.alias === aliasNum);
+      const accountId = resolveAccountRefs([arg], aliases.map((a) => a.account))[0];
+      const account = aliases.find((a) => a.account.id === accountId);
       const label = account ? formatPlatformName(account.account.platform) : arg;
       if (!opts.yes) {
-        const confirmed = await confirmAction(`Disconnect ${label} (account #${arg})?`);
+        const confirmed = await confirmAction(`Disconnect ${label} (account ${arg})?`);
         if (!confirmed) {
           info("Cancelled.");
           return;
@@ -95,7 +90,7 @@ export async function accountsCommand(
       }
       await disconnectAccount(accountId);
       setAccountCache([]);
-      report(opts, `Disconnected account #${arg} (${label}).`, { id: accountId, disconnected: true });
+      report(opts, `Disconnected account ${arg} (${label}).`, { id: accountId, disconnected: true });
       return;
     }
 

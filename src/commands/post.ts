@@ -8,8 +8,8 @@ import {
 } from "../api/posts.js";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { resolvePost, resolvePostId, shortId } from "../utils/ids.js";
 import { readStdin } from "../utils/files.js";
+import { resolvePost, resolvePostId, shortId } from "../utils/ids.js";
 import {
   applyGlobalOptions,
   ensureAccounts,

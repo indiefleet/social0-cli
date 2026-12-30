@@ -209,7 +209,7 @@ describe("errors", () => {
 
   it("explains an unknown account on disconnect", async () => {
     const r = await run(["accounts", "disconnect", "facebook", "-y"]);
-    expect(r.err).toContain("Account ID facebook not found");
+    expect(r.err).toContain("No matching accounts for: facebook");
   });
 
   it("rejects an output format it cannot print", async () => {

@@ -11,6 +11,8 @@ describe("nothing goes out when the command contradicts itself", () => {
   it.each([
     [["drafts", "publish", DRAFT, "--time", "tomorrow 9am"], /drafts schedule/],
     [["publish", "-c", "x", "-p", "linkedin", "--schedule", ""], /--schedule is empty/],
+    [["post", "edit", DRAFT, "--content", "", "-t", "tomorrow 9am"], /--content is empty/],
+    [["publish", DRAFT, "--content", ""], /--content is empty/],
     [["publish", "-c", "x", "-p", "linkedin", "--workspace", ""], /--workspace is empty/],
     [["schedule", DRAFT, "-t", "tomorrow 9am", "-c", "new text"], /do not apply/],
     [["schedule", DRAFT, "-t", "tomorrow 9am", "-p", "instagram"], /do not apply/],
@@ -52,6 +54,8 @@ describe("front matter", () => {
 
   it("publishes text between two rules as text", () => {
     expect(parseMarkdownFrontMatter("---\nJust a thought\n---\nHi").content).toBe("---\nJust a thought\n---\nHi");
+    for (const text of ["---\n# Big news\n---\nWe shipped.", "---\n- one\n- two\n---\nWorld"]) expect(parseMarkdownFrontMatter(text)).toEqual({ content: text });
+    expect(parseMarkdownFrontMatter("---\n\n---\nHi")).toEqual({ content: "Hi" });
   });
 });
 
@@ -81,6 +85,15 @@ describe("failures", () => {
     expect((await publish()).err).not.toMatch(/may still/);
     routes["POST /posts/publish"] = () => ({ status: 400, body: { error: { code: "validation_error", message: "No" } } });
     expect((await publish()).err).not.toMatch(/may still/);
+  });
+
+  it("after an unclear reply, points to the thread and not to the posts", async () => {
+    const lost = () => ({ status: 502, body: undefined });
+    routes["POST /inbox/dms/conv1/reply"] = lost;
+    routes["POST /inbox/comments/c1/reply"] = lost;
+    const LI = "44444444-4444-4444-8444-44444444444a";
+    expect((await run(["inbox", "dm-reply", "conv1", "--account", LI, "--text", "x"])).err).toContain("social0 inbox dm conv1");
+    expect((await run(["inbox", "reply", "c1", "--publication", DRAFT, "--text", "x"])).err).toContain("social0 inbox comments");
   });
 
   it("login does not print a key with a line break in it", async () => {
@@ -128,5 +141,23 @@ describe("analytics", () => {
       body: { range: "7d", since: "2026-12-24", until: "2026-12-30", totals: {}, publications: [failed, failed], by_platform: [], top_posts: [], accounts_needing_reconnect: [], partial: false, sampled: false },
     });
     expect((await run(["analytics"])).out).toMatch(/2 publication\(s\) not counted, twitter: X rate limit reached/);
+  });
+});
+
+describe("piped text and account names", () => {
+  it("schedule and post edit read the text from stdin, like publish", async () => {
+    await run(["schedule", "-t", "tomorrow 9am", "-p", "linkedin"], { stdin: "hello\n" });
+    expect(sent("POST", "/posts/schedule")[0]?.body).toMatchObject({ content: "hello", platforms: ["li"] });
+    routes[`GET /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });
+    routes[`PATCH /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });
+    await run(["post", "edit", DRAFT], { stdin: "new text\n" });
+    expect(sent("PATCH", `/posts/${DRAFT}`)[0]?.body).toEqual({ content: "new text" });
+  });
+
+  it("accounts disconnect takes a platform name, not only a number that shifts", async () => {
+    routes["DELETE /accounts/ig"] = () => ({ status: 204 });
+    expect((await run(["accounts", "disconnect", "instagram", "--yes"])).code).toBe(0);
+    expect(sent("DELETE", "/accounts/ig")).toHaveLength(1);
+    expect((await run(["accounts", "disconnect", "9", "--yes"])).code).toBe(1);
   });
 });
