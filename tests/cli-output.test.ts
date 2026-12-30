@@ -44,6 +44,14 @@ describe("lost answers and secrets", () => {
   });
 });
 
+describe("post init", () => {
+  it("prints a file `schedule` can read when redirected", async () => {
+    const r = await run(["post", "init"]);
+    await run(["schedule", file("post.json", r.out)]);
+    expect(sent("POST", "/posts/schedule")[0]?.body.content).toBe("Your post content here");
+  });
+});
+
 describe("--json on commands that change something", () => {
   it("prints the result as JSON", async () => {
     routes[`PATCH /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });

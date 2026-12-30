@@ -245,7 +245,8 @@ export async function postInitCommand(_opts: GlobalOptions): Promise<void> {
     metadata: {},
   };
   console.log(JSON.stringify(template, null, 2));
-  console.log("");
-  console.log("  platforms: use account IDs from `social0 accounts` (1, 2, 3...)");
-  console.log("  Save as post.json and run: social0 schedule posts.json");
+  // On stderr, so `social0 post init > post.json` is a valid file.
+  console.error("");
+  console.error("  platforms: use account IDs from `social0 accounts` (1, 2, 3...)");
+  console.error("  Save it with `social0 post init > post.json`, then run: social0 schedule post.json");
 }

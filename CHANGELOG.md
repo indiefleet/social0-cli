@@ -33,6 +33,7 @@ All notable changes to `social0` will be documented in this file.
 - `inbox dm` says when older messages exist and pages to them with `--cursor`. Replies show the warning when only part was sent
 - `upload` reads the type from the file's contents, and prints the IDs of the files already uploaded when a later one fails
 - `watch` and `logs` check every 15 seconds and report a rate limit; they used up the hourly request limit that publishing shares. `logs` no longer misses changes when this machine's clock is off
+- `post init > post.json` writes a valid file
 - `--json` prints JSON for edits, deletions, replies and `import`
 - `install.sh` runs under plain `sh`, so the one-line install works on Debian and Ubuntu
 
