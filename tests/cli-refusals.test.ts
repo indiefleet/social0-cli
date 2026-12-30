@@ -52,6 +52,22 @@ describe("front matter", () => {
     expect(() => parse("title: a: b")).toThrow(/not valid YAML/);
   });
 
+  it("reads the names the API and export use", () => {
+    expect(parse("platform: linkedin\nmedia_ids: [m1]\nscheduled_at: 2027-03-01 09:00\nplatform_options:\n  x: {madeWithAi: true}")).toEqual({
+      content: "Hi",
+      platforms: ["linkedin"],
+      media: ["m1"],
+      schedule: "2027-03-01 09:00",
+      platform_options: { x: { madeWithAi: true } },
+    });
+    expect(parse("scheduled_at: null").schedule).toBeUndefined();
+    expect(() => parse("time: tomorrow")).toThrow(/schedule:/);
+  });
+
+  it("is found after a blank line", () => {
+    expect(parseMarkdownFrontMatter("\ufeff\n---\nschedule: tomorrow 9am\n---\nHi")).toEqual({ content: "Hi", schedule: "tomorrow 9am" });
+  });
+
   it("publishes text between two rules as text", () => {
     expect(parseMarkdownFrontMatter("---\nJust a thought\n---\nHi").content).toBe("---\nJust a thought\n---\nHi");
     for (const text of ["---\n# Big news\n---\nWe shipped.", "---\n- one\n- two\n---\nWorld"]) expect(parseMarkdownFrontMatter(text)).toEqual({ content: text });
@@ -195,4 +211,13 @@ describe("next steps and accounts by name", () => {
     await run(["logs"], { timeoutMs: 3000 });
     expect(requests[0]?.query.limit).toBe("100");
   });
+});
+
+it("JSON files take the API's names too", async () => {
+  const item = { content: "x", platforms: ["linkedin"], scheduledAt: "2099-03-01T09:00:00Z", media_ids: ["m1"] };
+  await run(["import", file("i.json", JSON.stringify(item))]);
+  await run(["schedule", file("s.json", JSON.stringify([item]))]);
+  const bodies = sent("POST", "/posts/schedule").map((r) => r.body);
+  expect(bodies).toHaveLength(2);
+  for (const body of bodies) expect(body).toMatchObject({ scheduledAt: "2099-03-01T09:00:00Z", media: ["m1"] });
 });

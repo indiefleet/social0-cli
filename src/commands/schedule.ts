@@ -30,6 +30,10 @@ interface ScheduleItem {
   platforms: Array<string | number>;
   schedule: string;
   media?: string[];
+  /** The names `export` and the API use. */
+  media_ids?: string[];
+  scheduled_at?: string;
+  scheduledAt?: string;
   metadata?: Record<string, unknown>;
   platform_options?: Record<string, unknown>;
 }
@@ -41,6 +45,8 @@ function normalizeScheduleBatch(parsed: unknown): ScheduleItem[] {
       throw new Error("Schedule JSON must be an object or array of objects.");
     }
     const row = item as Partial<ScheduleItem>;
+    row.schedule ??= row.scheduled_at ?? row.scheduledAt;
+    row.media ??= row.media_ids;
     if (!row.content || !row.schedule || !row.platforms) {
       throw new Error(
         'Each schedule item needs "content", "platforms", and "schedule".',

@@ -72,10 +72,12 @@ export function parseMarkdownFrontMatter(content: string): {
   platforms?: string[];
   schedule?: string;
   media?: string[];
+  metadata?: Record<string, unknown>;
+  platform_options?: Record<string, unknown>;
 } {
-  // Windows editors start files with a byte order mark; left in, the front
-  // matter was not recognised and got published as the post.
-  const text = content.replace(/^\ufeff/, "").replace(/\r\n/g, "\n");
+  // Windows editors start files with a byte order mark, others leave a blank line
+  // (\s covers both); left in, the front matter was published as the post.
+  const text = content.replace(/^\s+/, "").replace(/\r\n/g, "\n");
   const match = text.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n([\s\S]*))?$/);
   if (!match) return { content: text.trim() };
 
@@ -93,16 +95,21 @@ export function parseMarkdownFrontMatter(content: string): {
   );
 
   const result: ReturnType<typeof parseMarkdownFrontMatter> = { content: (match[2] ?? "").trim() };
-  const platforms = frontMatterList(fields.platforms);
+  // `platform`, `media_ids` and `scheduled_at` are what other commands and the API call them.
+  // Dropping one sent the post at once, or without its image.
+  const platforms = frontMatterList(fields.platforms ?? fields.platform);
   if (platforms) result.platforms = platforms;
-  const media = frontMatterList(fields.media);
+  const media = frontMatterList(fields.media ?? fields.media_ids);
   if (media) result.media = media;
-
-  if ("schedule" in fields) {
-    // Without this the post went out at once.
-    if (fields.schedule == null || !String(fields.schedule).trim()) throw new Error("`schedule:` in the front matter is empty. Give a time, or remove the line to publish now.");
-    result.schedule = String(fields.schedule).trim();
+  for (const name of ["metadata", "platform_options"] as const) {
+    if (fields[name] && typeof fields[name] === "object") result[name] = fields[name] as Record<string, unknown>;
   }
+
+  if ("time" in fields) throw new Error("`time:` in the front matter is not read. Use `schedule:` for when to publish, or remove the line.");
+  const schedule = fields.schedule ?? fields.scheduled_at ?? fields.scheduledat;
+  if (schedule != null && String(schedule).trim()) result.schedule = String(schedule).trim();
+  // Without this the post went out at once.
+  else if ("schedule" in fields) throw new Error("`schedule:` in the front matter is empty. Give a time, or remove the line to publish now.");
 
   return result;
 }

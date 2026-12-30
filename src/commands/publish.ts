@@ -158,6 +158,8 @@ async function publishMarkdownFiles(files: string[], opts: PublishOptions): Prom
           content: parsed.content,
           platforms: platforms ? resolveAccountRefs(platforms, accounts) : await promptAccountSelection(),
           media: opts.media ?? parsed.media,
+          metadata: parsed.metadata,
+          platform_options: parsed.platform_options,
         },
         scheduledAt: schedule ? (parseTime ??= await scheduleTimeParser())(schedule) : undefined,
       });

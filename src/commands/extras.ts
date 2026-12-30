@@ -183,6 +183,7 @@ export async function importCommand(
     platforms?: Array<string | number>;
     schedule?: string;
     scheduled_at?: string;
+    scheduledAt?: string;
     media?: string[];
     /** The name `export` writes. */
     media_ids?: string[];
@@ -194,7 +195,7 @@ export async function importCommand(
         `Item ${i + 1} has no "platforms". \`export\` does not include them: add the account IDs or platform names to post to.`,
       );
     }
-    const scheduleRaw = post.schedule ?? post.scheduled_at;
+    const scheduleRaw = post.schedule ?? post.scheduled_at ?? post.scheduledAt;
     return {
       content: post.content,
       platforms: resolveAccountRefs(
