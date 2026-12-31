@@ -114,7 +114,7 @@ social0 accounts connect linkedin
 social0 accounts disconnect 3
 ```
 
-Use account IDs (`1`, `2`, `3`) or platform names (`twitter`, `linkedin`) when creating posts.
+Use account IDs (`1`, `2`, `3`), account UUIDs or platform names (`twitter`, `linkedin`) when creating posts. The numbers follow connection order, so the ones after an account you disconnect move down by one: use platform names or UUIDs in scripts.
 
 ### Posts
 
@@ -145,7 +145,7 @@ social0 post auto-repost <id> --interval 24 --max 3
 social0 post auto-repost <id> --pause | --resume | --off
 ```
 
-To retry only the accounts that failed on a post, open it in the Social0 dashboard and use Retry.
+To retry only the accounts that failed on a post: `social0 publish <id>`.
 
 ### Workspaces
 
@@ -194,9 +194,15 @@ social0 publish latest
 social0 publish launch.md
 
 # From stdin
-echo "Launching today!" | social0 publish
-cat blog.md | social0 post create
+echo "Launching today!" | social0 publish --platform twitter linkedin
+cat note.txt | social0 post create --platform linkedin
+
+# Several files (quote the pattern)
+social0 publish "posts/*.md"
 ```
+
+Without a terminal (CI, scripts, agents) the CLI does not ask questions: name
+the accounts with `--platform` and confirm deletions with `--yes`.
 
 **Markdown front matter example:**
 
@@ -205,6 +211,8 @@ cat blog.md | social0 post create
 platforms:
   - twitter
   - linkedin
+media:
+  - <media-id from `social0 upload`>
 schedule: tomorrow 9am
 ---
 
@@ -224,6 +232,9 @@ social0 schedule <draft-id> --time "2026-08-01 14:00"
 # Batch schedule from JSON
 social0 schedule posts.json
 ```
+
+"today" and "tomorrow" are days in the timezone the post is scheduled in: the
+one set in your dashboard, or `social0 config set defaultTimezone <zone>`.
 
 ### Media
 
@@ -294,6 +305,7 @@ social0 inbox hide <comment-id> --publication <publication-id>   # Instagram, Fa
 # DMs
 social0 inbox dms
 social0 inbox dm <conversation-id> --account <id>
+social0 inbox dm <conversation-id> --account <id> --cursor <next_cursor>   # older messages
 social0 inbox dm-reply <conversation-id> --account <id> --text "On it."
 
 # Which accounts have an inbox

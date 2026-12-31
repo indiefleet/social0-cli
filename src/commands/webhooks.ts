@@ -11,7 +11,7 @@ import {
 } from "../api/webhooks.js";
 import { printOutput, success, info, warn } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { applyGlobalOptions, confirmAction, getFormat, withSpinner } from "./helpers.js";
+import { applyGlobalOptions, confirmAction, getFormat, report, withSpinner } from "./helpers.js";
 import type { GlobalOptions } from "../types/index.js";
 
 interface WebhooksOptions extends GlobalOptions {
@@ -98,8 +98,12 @@ export async function webhooksCommand(
 
     if (action === "delete") {
       if (!opts.yes && !(await confirmAction(`Delete webhook ${id}?`))) return;
-      await withSpinner("Deleting webhook...", () => deleteWebhook(id));
-      success("Webhook deleted.");
+      await withSpinner("Deleting webhook...", async () => {
+        // The API answers a delete the same for a webhook that isn't there.
+        await getWebhook(id);
+        await deleteWebhook(id);
+      });
+      report(opts, "Webhook deleted.", { id, deleted: true });
       return;
     }
 
@@ -129,6 +133,7 @@ export async function webhooksCommand(
 
     if (action === "test") {
       const result = await withSpinner("Sending test event...", () => testWebhook(id));
+      if (result.status !== "delivered") process.exitCode = 1;
       if (format !== "table") return printOutput(result, format);
       if (result.status === "delivered") success(`Delivered (HTTP ${result.response_status}).`);
       else warn(`Delivery ${result.status}${result.response_status ? ` (HTTP ${result.response_status})` : ""}: ${result.error ?? "no error message"}`);

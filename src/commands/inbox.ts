@@ -13,14 +13,13 @@ import {
   printOutput,
   info,
   warn,
-  success,
   truncate,
   sanitizeForTerminal,
 } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { applyGlobalOptions, getFormat } from "./helpers.js";
-import { formatPlatformName } from "../utils/aliases.js";
-import { resolveAccountRef } from "./inbox-helpers.js";
+import { applyGlobalOptions, getFormat, report } from "./helpers.js";
+import { formatPlatformName, normalizePlatformName } from "../utils/aliases.js";
+import { customRange, resolveAccountRef } from "./inbox-helpers.js";
 import { fetchWithOneAutoPage, isEmptyPageWithMore } from "../api/paging.js";
 import {
   WINDOW_RANGES,
@@ -49,6 +48,7 @@ export interface InboxOptions extends GlobalOptions {
   media?: string;
   unlike?: boolean;
   peer?: string;
+  cursor?: string;
 }
 
 function parseRange(value: string | undefined): WindowRange | undefined {
@@ -69,17 +69,20 @@ async function buildQuery(opts: InboxOptions): Promise<InboxListQuery> {
     throw new Error("--limit must be an integer between 1 and 24.");
   }
   return {
-    range: opts.since || opts.until ? (range ?? "custom") : range,
-    since: opts.since,
-    until: opts.until,
+    // since and until are only read with range=custom.
+    range: opts.since || opts.until ? "custom" : range,
+    ...customRange(opts.since, opts.until),
     accountId: opts.account ? await resolveAccountRef(opts.account) : undefined,
-    platform: opts.platform
-      ? opts.platform.toLowerCase().replace(/^twitter$/, "twitter_x")
-      : undefined,
+    platform: opts.platform ? normalizePlatformName(opts.platform) : undefined,
     before: opts.before,
     limit,
     fresh: opts.fresh,
   };
+}
+
+/** On stderr, so `--json` output stays JSON. */
+function printWarning(message: string): void {
+  console.error(chalk.yellow("!"), sanitizeForTerminal(message));
 }
 
 function requirePublication(opts: InboxOptions): string {
@@ -189,7 +192,8 @@ export async function inboxCommand(
         text: opts.text,
         media_id: opts.media,
       });
-      success(`Reply posted${result.reply_id ? ` (${result.reply_id})` : ""}.`);
+      report(opts, `Reply posted${result.reply_id ? ` (${result.reply_id})` : ""}.`, result);
+      if (result.warning) printWarning(result.warning);
       return;
     }
 
@@ -197,16 +201,16 @@ export async function inboxCommand(
       if (!arg) throw new Error(`Usage: social0 inbox ${action} <comment-id> --publication <id>`);
       const publicationId = requirePublication(opts);
       const unlike = action === "unlike" || Boolean(opts.unlike);
-      await likeComment(arg, { publication_id: publicationId, unlike });
-      success(unlike ? "Comment unliked." : "Comment liked.");
+      const result = await likeComment(arg, { publication_id: publicationId, unlike });
+      report(opts, unlike ? "Comment unliked." : "Comment liked.", result);
       return;
     }
 
     if (action === "hide") {
       if (!arg) throw new Error("Usage: social0 inbox hide <comment-id> --publication <id>");
       const publicationId = requirePublication(opts);
-      await hideComment(arg, { publication_id: publicationId });
-      success("Comment hidden.");
+      const result = await hideComment(arg, { publication_id: publicationId });
+      report(opts, "Comment hidden.", result);
       return;
     }
 
@@ -254,6 +258,7 @@ export async function inboxCommand(
       const data = await getInboxDmThread(arg, {
         accountId,
         peerId: opts.peer,
+        cursor: opts.cursor,
         fresh: opts.fresh,
       });
       if (format !== "table") {
@@ -282,6 +287,10 @@ export async function inboxCommand(
         );
         console.log(`${chalk.dim(when)}  ${who}: ${body}`);
       }
+      if (data.has_more && data.next_cursor) {
+        console.log("");
+        info(`Older messages exist. Re-run with --cursor ${data.next_cursor}`);
+      }
       if (!data.conversation.can_reply) {
         console.log("");
         warn("This conversation is read-only on the platform.");
@@ -302,7 +311,8 @@ export async function inboxCommand(
         text: opts.text,
         media_id: opts.media,
       });
-      success(`Message sent${result.message_id ? ` (${result.message_id})` : ""}.`);
+      report(opts, `Message sent${result.message_id ? ` (${result.message_id})` : ""}.`, result);
+      if (result.warning) printWarning(result.warning);
       return;
     }
 
@@ -339,7 +349,9 @@ export async function inboxCommand(
       } else {
         info(
           opts.unanswered
-            ? `No unanswered comments in this range (${data.range}).`
+            ? data.has_more
+              ? "Every thread on this page is answered, but older publications remain."
+              : `No unanswered comments in this range (${data.range}).`
             : `No comments in this range (${data.range}).`,
         );
       }

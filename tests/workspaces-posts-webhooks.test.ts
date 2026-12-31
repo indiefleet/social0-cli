@@ -109,12 +109,16 @@ describe("workspace scoping", () => {
 
   it("surfaces the server's 403 message inside a workspace", async () => {
     process.env.SOCIAL0_WORKSPACE_ID = WS;
-    nextResponse = json({ error: { code: "forbidden", message: "Your role can't publish here." } }, 403);
+    nextResponse = json({ error: { code: "forbidden", message: "Your role can't publish here.", details: { required_permission: "publish" } } }, 403);
     const { formatApiError } = await import("../src/utils/errors.js");
     const err = await postAgain(POST).catch((e: unknown) => e);
     const text = formatApiError(err);
     expect(text).toContain("Your role can't publish here.");
     expect(text).toContain(`workspace ${WS}`);
+
+    // A lapsed team plan is not about the role.
+    nextResponse = json({ error: { code: "forbidden", message: "Ask the team owner to renew the plan." } }, 403);
+    expect(formatApiError(await postAgain(POST).catch((e: unknown) => e))).not.toContain("Your role in workspace");
   });
 });
 

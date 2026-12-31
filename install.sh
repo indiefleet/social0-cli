@@ -1,7 +1,8 @@
-#!/usr/bin/env bash
-# Social0 CLI installer — https://github.com/Abhishek-B-R/social0-cli
+#!/bin/sh
+# Social0 CLI installer: https://github.com/indiefleet/social0-cli
 # Usage: curl -fsSL https://social0.app/install.sh | sh
-set -euo pipefail
+# Plain sh: the documented one-liner pipes this to `sh`, which is dash on Debian and Ubuntu.
+set -eu
 
 PACKAGE="social0"
 MIN_NODE_MAJOR=20
@@ -24,9 +25,7 @@ install_with_npm() {
   if [ "$(id -u)" -eq 0 ]; then
     "$npm_bin" install -g "$PACKAGE"
   else
-    if "$npm_bin" install -g "$PACKAGE" 2>/tmp/social0-npm-install.log; then
-      :
-    else
+    if ! "$npm_bin" install -g "$PACKAGE"; then
       warn "Global install failed (permissions?). Retrying with sudo…"
       need_cmd sudo
       sudo "$npm_bin" install -g "$PACKAGE"
@@ -58,7 +57,7 @@ Upgrade Node, then re-run this installer."
 
   if ! command -v social0 >/dev/null 2>&1; then
     warn "social0 is installed, but the global npm bin directory may not be on your PATH."
-    warn "Try: export PATH=\"\$(npm bin -g):\$PATH\""
+    warn "Try: export PATH=\"\$(npm prefix -g)/bin:\$PATH\""
     warn "Or open a new terminal, then run: social0 version"
     exit 0
   fi

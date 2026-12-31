@@ -99,6 +99,7 @@ export async function doctorCommand(opts: GlobalOptions): Promise<void> {
     }
   } else {
     printOutput(diagnostics, format);
+    if (diagnostics.some((d) => d.status === "fail")) process.exitCode = 1;
   }
 }
 

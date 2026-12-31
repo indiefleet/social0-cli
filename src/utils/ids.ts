@@ -1,12 +1,11 @@
 import { listPosts, getPost } from "../api/posts.js";
+import { isUuid } from "./uuid.js";
 import type { PostDetail, PostSummary } from "../types/index.js";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Fewest characters of a post ID taken as a prefix. */
+const MIN_PREFIX = 6;
 
-export function isUuid(value: string): boolean {
-  return UUID_RE.test(value);
-}
+export { isUuid };
 
 /** Short prefix for display-only confirmations (never for commands). */
 export function shortId(id: string, len = 8): string {
@@ -26,12 +25,12 @@ export async function resolvePostId(ref: string): Promise<string> {
     return trimmed;
   }
 
-  // Prefer exact get if the API accepts short ids in the future; otherwise scan lists.
-  try {
-    const post = await getPost(trimmed);
-    if (post?.id) return post.id;
-  } catch {
-    // fall through to prefix search
+  // Short refs are not looked up: `drafts` numbers its rows, and "1" used to
+  // publish or delete whichever post had an ID starting with 1.
+  if (!/^[0-9a-f-]+$/i.test(trimmed) || trimmed.length < MIN_PREFIX) {
+    throw new Error(
+      `"${trimmed}" is not a post ID. Use the ID from \`social0 post list\` or \`social0 drafts\`, or at least its first ${MIN_PREFIX} characters.`,
+    );
   }
 
   const matches = await findPostsByPrefix(trimmed);

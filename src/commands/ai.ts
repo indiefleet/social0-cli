@@ -35,7 +35,7 @@ export function examplesCommand(): void {
     schedule: 'social0 schedule <draft-id> --time "tomorrow 9am"',
     upload: "social0 upload logo.png",
     status: "social0 status <tracking-id>",
-    pipe: 'echo "Hello world" | social0 publish',
+    pipe: 'echo "Hello world" | social0 publish --platform twitter',
     json: "social0 accounts --json",
     doctor: "social0 doctor",
   };

@@ -1,140 +1,9 @@
-/**
- * Runs the real CLI in a child process against a local stand-in for the API,
- * so flags, exit codes and what lands on stdout are checked as a user sees them.
- */
+/** The CLI run as a user runs it: flags, exit codes and stdout. */
 
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const ROOT = resolve(__dirname, "..");
-const DRAFT = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-const JOB = "11111111-2222-4333-8444-555555555555";
-
-type Reply = { status?: number; body?: unknown; headers?: Record<string, string> };
-type Req = { method: string; path: string; query: Record<string, string>; body: any };
-
-// Each test starts the CLI at least once.
-vi.setConfig({ testTimeout: 30_000 });
-
-let server: Server;
-let home: string;
-let requests: Req[];
-let routes: Record<string, (req: Req) => Reply>;
-
-const account = (id: string, platform: string, day: number) => ({
-  id,
-  platform,
-  username: id,
-  is_active: true,
-  token_status: "active",
-  created_at: `2026-01-0${day}T00:00:00Z`,
-});
-
-const job = (status: string, extra: object = {}) => ({
-  tracking_id: JOB,
-  post_id: DRAFT,
-  status,
-  total: 1,
-  completed: status === "completed" ? 1 : 0,
-  failed: status === "failed" ? 1 : 0,
-  platform_statuses: [
-    status === "completed"
-      ? { platform: "linkedin", phase: "platform_success", message: "Published", error: null }
-      : { platform: "linkedin", phase: "platform_failed", message: null, error: "Token revoked" },
-  ],
-  errors: [],
-  failure_reason: status === "failed" ? "Token revoked" : null,
-  ...extra,
-});
-
-beforeEach(async () => {
-  home = mkdtempSync(join(tmpdir(), "social0-cli-"));
-  requests = [];
-  routes = {
-    "GET /accounts": () => ({ body: { data: [account("li", "linkedin", 1), account("ig", "instagram", 2)] } }),
-    "POST /posts": () => ({ status: 201, body: { id: DRAFT } }),
-    "POST /posts/publish": () => ({ status: 202, body: { post_id: DRAFT, tracking_id: JOB, status: "queued" } }),
-    [`POST /posts/${DRAFT}/publish`]: () => ({ status: 202, body: { tracking_id: JOB, status: "queued" } }),
-    "POST /posts/schedule": (r) => ({ status: 201, body: { post_id: DRAFT, scheduled_at: r.body.scheduledAt } }),
-    [`POST /posts/${DRAFT}/schedule`]: (r) => ({ body: { post_id: DRAFT, scheduled_at: r.body.scheduledAt } }),
-    [`GET /jobs/${JOB}`]: () => ({ body: job("completed") }),
-  };
-  server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => {
-      const url = new URL(req.url!, "http://x");
-      const raw = Buffer.concat(chunks).toString();
-      const seen: Req = {
-        method: req.method!,
-        path: url.pathname.replace(/^\/v1/, ""),
-        query: Object.fromEntries(url.searchParams),
-        body: raw ? JSON.parse(raw) : undefined,
-      };
-      requests.push(seen);
-      const reply = routes[`${seen.method} ${seen.path}`]?.(seen) ?? {
-        status: 404,
-        body: { error: { code: "not_found", message: `No route ${seen.method} ${seen.path}` } },
-      };
-      res.writeHead(reply.status ?? 200, { "Content-Type": "application/json", ...reply.headers });
-      res.end(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body ?? {}));
-    });
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-});
-
-afterEach(() => {
-  server.closeAllConnections();
-  server.close();
-  rmSync(home, { recursive: true, force: true });
-});
-
-function run(
-  args: string[],
-  opts: { env?: Record<string, string | undefined>; stdin?: string; timeoutMs?: number } = {},
-): Promise<{ code: number | null; out: string; err: string }> {
-  const env: Record<string, string | undefined> = {
-    ...process.env,
-    HOME: home,
-    USERPROFILE: home,
-    NO_COLOR: "1",
-    FORCE_COLOR: undefined,
-    SOCIAL0_API_KEY: "sk_live_test",
-    SOCIAL0_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    SOCIAL0_WORKSPACE_ID: undefined,
-    SOCIAL0_MAX_RETRIES: undefined,
-    ...opts.env,
-  };
-  return new Promise((done) => {
-    // --no-addons keeps keytar from loading: these tests must never touch the real OS keychain.
-    const child = spawn(process.execPath, ["--no-addons", "--import", "tsx", join(ROOT, "src/index.ts"), ...args], {
-      cwd: ROOT,
-      env: env as NodeJS.ProcessEnv,
-    });
-    const timer = setTimeout(() => child.kill("SIGKILL"), opts.timeoutMs ?? 8000);
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (c) => (out += c));
-    child.stderr.on("data", (c) => (err += c));
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      done({ code, out, err });
-    });
-    child.stdin.end(opts.stdin ?? "");
-  });
-}
-
-const sent = (method: string, path: string) => requests.filter((r) => r.method === method && r.path === path);
-const file = (name: string, text: string) => {
-  const path = join(home, name);
-  writeFileSync(path, text);
-  return path;
-};
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { DRAFT, JOB, account, file, home, job, requests, routes, run, sent, server } from "./cli-harness.js";
 
 describe("publish flags are honoured when a target is given", () => {
   it("schedules a draft with --schedule instead of publishing it now", async () => {
@@ -184,8 +53,8 @@ describe("publish outcome", () => {
     routes[`GET /jobs/${JOB}`] = () => ({ body: job("partial") });
     const r = await run(["publish", "-c", "x", "-p", "linkedin"]);
     expect(r.err).not.toContain("successfully");
-    expect(r.err).toContain("Retry the failed accounts from the post in your Social0 dashboard");
-    expect(r.err).not.toContain("social0 publish ");
+    // POST /v1/posts/{id}/publish on a partial post sends to the failed accounts only.
+    expect(r.err).toContain(`social0 publish ${DRAFT}`);
   });
 
   it("shows the API warning when some accounts could not be queued", async () => {
@@ -301,7 +170,7 @@ describe("windows", () => {
   it("treats --since / --until as a custom range", async () => {
     for (const [command, path] of [["analytics", "/analytics/overview"], ["inbox", "/inbox/comments"]] as const) {
       await run([command, "--since", "2026-01-01", "--until", "2026-02-01"]);
-      expect(sent("GET", path)[0]?.query).toMatchObject({ range: "custom", since: "2026-01-01" });
+      expect(sent("GET", path)[0]?.query).toMatchObject({ range: "custom", since: "2026-01-01T00:00:00.000Z", until: "2026-02-01T23:59:59.999Z" });
     }
   });
 });
@@ -340,7 +209,7 @@ describe("errors", () => {
 
   it("explains an unknown account on disconnect", async () => {
     const r = await run(["accounts", "disconnect", "facebook", "-y"]);
-    expect(r.err).toContain("Account ID facebook not found");
+    expect(r.err).toContain("No matching accounts for: facebook");
   });
 
   it("rejects an output format it cannot print", async () => {

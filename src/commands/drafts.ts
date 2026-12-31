@@ -2,7 +2,6 @@ import { listPosts, deletePost, publishPost, schedulePost } from "../api/posts.j
 import ora from "ora";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { parseNaturalTime } from "../utils/dates.js";
 import { resolvePostId, shortId } from "../utils/ids.js";
 import {
   applyGlobalOptions,
@@ -11,7 +10,10 @@ import {
   confirmAction,
   getTimezone,
   finishPublish,
+  report,
+  scheduleTimeParser,
 } from "./helpers.js";
+import { nextCommand } from "../config/settings.js";
 import type { GlobalOptions } from "../types/index.js";
 
 export async function draftsCommand(
@@ -30,8 +32,7 @@ export async function draftsCommand(
         return;
       }
 
-      const rows = result.data.map((p, i) => ({
-        "#": i + 1,
+      const rows = result.data.map((p) => ({
         ID: p.id,
         CONTENT: truncate(p.content, 60),
         CREATED: p.created_at ? new Date(p.created_at).toLocaleDateString() : "—",
@@ -39,8 +40,8 @@ export async function draftsCommand(
       printOutput(rows, "table");
       if (result.data.length > 0) {
         console.log("");
-        console.log("  social0 drafts publish <id>");
-        console.log("  social0 drafts schedule <id> --time \"tomorrow 9am\"");
+        console.log(`  ${nextCommand("social0 drafts publish <id>")}`);
+        console.log(`  ${nextCommand('social0 drafts schedule <id> --time "tomorrow 9am"')}`);
       }
       return;
     }
@@ -58,11 +59,12 @@ export async function draftsCommand(
         if (!confirmed) return;
       }
       await withSpinner("Deleting...", () => deletePost(id));
-      success("Draft deleted.");
+      report(opts, "Draft deleted.", { id, deleted: true });
       return;
     }
 
     if (action === "publish") {
+      if (opts.time) throw new Error("`drafts publish` publishes now. To post later: social0 drafts schedule <id> --time <when>");
       const spinner = ora("Publishing draft...").start();
       const result = await publishPost(id);
       await finishPublish(spinner, result, format);
@@ -74,7 +76,7 @@ export async function draftsCommand(
         console.error("Usage: social0 drafts schedule <id> --time <when>");
         process.exit(1);
       }
-      const scheduledAt = parseNaturalTime(opts.time, getTimezone());
+      const scheduledAt = (await scheduleTimeParser())(opts.time);
       const result = await withSpinner("Scheduling...", () =>
         schedulePost(id, { scheduledAt, timezone: getTimezone() }),
       );

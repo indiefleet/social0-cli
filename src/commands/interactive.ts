@@ -8,9 +8,11 @@ import { uploadCommand } from "./upload.js";
 import { configCommand } from "./config.js";
 import { draftsCommand } from "./drafts.js";
 import { whoamiCommand } from "./whoami.js";
+import { requireTerminal } from "./helpers.js";
 import type { GlobalOptions } from "../types/index.js";
 
 export async function interactiveCommand(opts: GlobalOptions): Promise<void> {
+  requireTerminal("Name a command (see `social0 --help`).");
   console.log("");
   console.log(chalk.bold.cyan("  Social0 CLI"));
   console.log(chalk.dim("  Manage your social media from the terminal"));

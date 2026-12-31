@@ -45,8 +45,13 @@ import {
   importCommand,
 } from "./commands/extras.js";
 import { generateCompletion } from "./commands/completion.js";
+import { useWorkspaceFlag } from "./config/settings.js";
 import { formatApiError } from "./utils/errors.js";
 import type { GlobalOptions } from "./types/index.js";
+
+// A terminal of unknown width (a pty nobody gave a size) says 0, and the spinner then never stops
+// clearing lines: the post was out, and the command hung.
+for (const stream of [process.stdout, process.stderr]) if (stream.isTTY && !stream.columns) stream.columns = 80;
 
 const program = new Command();
 
@@ -60,13 +65,18 @@ program
   .option("--verbose", "Verbose logging")
   .option("--api-url <url>", "Override API URL")
   .option("--workspace <id>", "Act in a team workspace (see `social0 workspaces`)")
-  .hook("preAction", (thisCommand) => {
+  .hook("preAction", (thisCommand, actionCommand) => {
     const opts = thisCommand.opts<GlobalOptions & { workspace?: string }>();
+    // An unset variable in a script: ignoring it published at once, or in another workspace.
+    const given: Record<string, unknown> = actionCommand.optsWithGlobals();
+    for (const name of ["content", "schedule", "time", "workspace"]) {
+      if (typeof given[name] === "string" && !given[name].trim()) throw new Error(`--${name} is empty. Nothing was done.`);
+    }
     if (opts.apiUrl) {
       process.env.SOCIAL0_API_URL = opts.apiUrl;
     }
     if (opts.workspace) {
-      process.env.SOCIAL0_WORKSPACE_ID = opts.workspace;
+      useWorkspaceFlag(opts.workspace);
     }
   });
 
@@ -214,7 +224,7 @@ postCmd
 postCmd
   .command("again <id>")
   .alias("post-again")
-  .description("Publish a published post again as a new post (retry failed accounts from the dashboard)")
+  .description("Publish a published post again as a new post (retry failed accounts: social0 publish <id>)")
   .action(async (id, _, cmd) => {
     await postAgainCommand(id, globalOpts(cmd));
   });
@@ -375,6 +385,7 @@ program
   .option("-t, --text <text>", "Reply text")
   .option("-m, --media <id>", "Media upload ID to attach")
   .option("--unlike", "With `like`: remove the like instead")
+  .option("--cursor <cursor>", "With `dm`: older messages, using next_cursor")
   .option("--peer <id>", "DM peer id (only needed when the platform omits it)")
   .action(async (action, id, opts, cmd) => {
     await inboxCommand(action, id, { ...globalOpts(cmd), ...opts });

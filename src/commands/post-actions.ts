@@ -12,16 +12,10 @@ import { printOutput, success, warn } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
 import { resolvePostId } from "../utils/ids.js";
 import { formatPlatformName } from "../utils/aliases.js";
-import { applyGlobalOptions, confirmAction, getFormat, withSpinner } from "./helpers.js";
+import { applyGlobalOptions, confirmAction, getFormat, report, withSpinner } from "./helpers.js";
 import { resolveAccountRef } from "./inbox-helpers.js";
+import { nextCommand } from "../config/settings.js";
 import type { GlobalOptions } from "../types/index.js";
-
-/** Print `result` as JSON/YAML when asked, else the one-line `message`. */
-function report(opts: GlobalOptions, message: string, result: unknown): void {
-  const format = getFormat(opts);
-  if (format === "table") success(message);
-  else printOutput(result ?? {}, format);
-}
 
 export async function postBulkDeleteCommand(
   refs: string[],
@@ -34,6 +28,7 @@ export async function postBulkDeleteCommand(
       return;
     }
     const result = await withSpinner("Deleting...", () => bulkDeletePosts(ids));
+    if (result.failed.length) process.exitCode = 1;
     const format = getFormat(opts);
     if (format !== "table") {
       printOutput(result, format);
@@ -68,7 +63,7 @@ export async function postAgainCommand(postId: string, opts: GlobalOptions): Pro
     report(opts, `Posting again as ${result.post_id}`, result);
     if (getFormat(opts) === "table") {
       if (result.warning) warn(result.warning);
-      if (result.tracking_id) console.log(`  Track it:  social0 status ${result.tracking_id} --watch`);
+      if (result.tracking_id) console.log(`  Track it:  ${nextCommand(`social0 status ${result.tracking_id} --watch`)}`);
     }
   } catch (err) {
     exitWithError(err);

@@ -20,6 +20,37 @@ All notable changes to `social0` will be documented in this file.
 - Large uploads get a timeout that fits their size
 - API validation errors show the rejected fields; errors in `export`, `import`, `link`, `watch` and `logs` no longer print a stack trace or get swallowed
 - Credential storage works with the module shape Node gives `keytar`
+- `drafts publish 1`, `drafts delete 1` and `publish 1` acted on whichever post had an ID starting with 1. A shortened post ID now needs at least 6 characters, and `drafts` no longer numbers its rows
+- "today" and "tomorrow" are days in the timezone the post is scheduled in, not on this machine, and an hour skipped by this machine's clock change is kept
+- Media listed in a markdown file's front matter, and `media`, `metadata` and `platform_options` in JSON files, are sent instead of dropped. Front matter also takes `[a, b]` lists and quotes
+- A markdown file starting with a byte order mark no longer publishes its front matter as the post
+- `publish "posts/*.md"` works, sends nothing when a file is broken, and fails when nothing matches. `publish file.json` says which command reads it
+- Without a terminal, a missing `--platform`, `--content` or `--yes` is an error instead of a prompt that waits forever
+- A connection lost while publishing says the post may still have gone through
+- An API key with a line break inside is refused without being printed. An empty `SOCIAL0_API_URL` means the default
+- A failed or partly published post says how to retry only the failed accounts: `social0 publish <id>`
+- `--platform` takes account UUIDs, and the same short names work on `accounts connect` and `inbox`
+- `inbox dm` says when older messages exist and pages to them with `--cursor`. Replies show the warning when only part was sent
+- `upload` reads the type from the file's contents, and prints the IDs of the files already uploaded when a later one fails
+- `watch` and `logs` check every 15 seconds and report a rate limit; they used up the hourly request limit that publishing shares. `logs` no longer misses changes when this machine's clock is off
+- `post init > post.json` writes a valid file
+- `--json` prints JSON for edits, deletions, replies and `import`
+- `install.sh` runs under plain `sh`, so the one-line install works on Debian and Ubuntu
+- `drafts publish --time`, an empty `--schedule ""` and an empty `schedule:` in front matter are errors: they published at once. `scheduled_at:` and `timezone:` are read, and other time fields such as `publish_at:` are refused
+- Front matter is read as YAML, so a comment or blank line no longer ends a list. A value that contains `: ` needs quotes
+- `schedule` refuses `--content` and `--platform` next to a saved post instead of ignoring them. JSON files take `timezone` and the names `export` and the API use
+- Dates such as `10.01.2027` are refused like `10/01/2027`, and "tomorrow 9am PST" is a day in PST
+- `import` keeps exported drafts as drafts, and `publish` refuses a file marked `draft: true`
+- `post edit` names the accounts that keep a text of their own
+- UTF-16 files are read, other encodings are refused instead of sent garbled, and front matter in piped text is refused
+- `status`, `post bulk-delete`, `webhooks test` and `doctor --json` exit with 1 when something failed. `webhooks delete` fails for an ID that does not exist
+- A 502 or 504 while publishing says the post may have gone through. Suggested next commands keep `--workspace`
+- `accounts disconnect` takes UUIDs and platform names, and refuses a name that fits several accounts. `accounts --json` has the UUIDs
+- `analytics` and `inbox`: `--since` and `--until` win over `--range`, a bare `--until` date includes that day, and failed reads are named
+- `post create`: Ctrl+C at the last question, or a refused time, leaves no draft behind
+- Works without a writable home folder when the key is in `SOCIAL0_API_KEY`, and installs where the keychain module cannot be built
+- The spinner no longer hangs on a terminal of unknown width
+- The bash completion completes file names again
 
 ## [0.3.0] - 2026-11-23
 

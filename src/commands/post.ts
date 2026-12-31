@@ -8,9 +8,8 @@ import {
 } from "../api/posts.js";
 import { printOutput, success, truncate } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { parseNaturalTime } from "../utils/dates.js";
+import { readPipedPost } from "../utils/files.js";
 import { resolvePost, resolvePostId, shortId } from "../utils/ids.js";
-import { readStdin } from "../utils/files.js";
 import {
   applyGlobalOptions,
   ensureAccounts,
@@ -22,12 +21,15 @@ import {
   confirmAction,
   getTimezone,
   finishPublish,
+  report,
+  scheduleTimeParser,
 } from "./helpers.js";
 import {
   resolveAccountRefs,
   formatPlatformName,
 } from "../utils/aliases.js";
-import type { GlobalOptions } from "../types/index.js";
+import { nextCommand } from "../config/settings.js";
+import type { GlobalOptions, PostDetail } from "../types/index.js";
 
 interface PostCreateOptions extends GlobalOptions {
   content?: string;
@@ -48,7 +50,7 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     const aliases = await ensureAccounts();
     let content = opts.content;
     if (!content && !process.stdin.isTTY) {
-      content = await readStdin();
+      content = await readPipedPost();
     }
     if (!content) {
       content = await promptContent();
@@ -76,7 +78,7 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     }
 
     if (opts.schedule) {
-      const scheduledAt = parseNaturalTime(opts.schedule, getTimezone());
+      const scheduledAt = (await scheduleTimeParser())(opts.schedule);
       const { scheduleContent } = await import("../api/posts.js");
       const result = await withSpinner("Scheduling...", () =>
         scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
@@ -90,15 +92,13 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     const skipSchedulePrompt =
       !process.stdin.isTTY || (!!opts.content && !!opts.platform?.length);
 
-    const scheduleTime = skipSchedulePrompt
-      ? undefined
-      : await promptSchedule().catch(() => undefined);
+    const scheduleTime = skipSchedulePrompt ? undefined : await promptSchedule();
 
     if (scheduleTime) {
-      const scheduledAt = parseNaturalTime(scheduleTime, getTimezone());
-      const draft = await createPost(payload);
+      const scheduledAt = (await scheduleTimeParser())(scheduleTime);
+      const { scheduleContent } = await import("../api/posts.js");
       const result = await withSpinner("Scheduling...", () =>
-        schedulePost(draft.id, { scheduledAt, timezone: getTimezone() }),
+        scheduleContent({ ...payload, scheduledAt, timezone: getTimezone() }),
       );
       if (format !== "table") printOutput(result, format);
       else success(`Post scheduled for ${result.scheduled_at} (ID: ${result.post_id})`);
@@ -111,8 +111,8 @@ export async function postCreateCommand(opts: PostCreateOptions): Promise<void> 
     } else {
       success(`Draft created (ID: ${result.id})`);
       console.log("");
-      console.log(`  Publish now:    social0 publish ${result.id}`);
-      console.log(`  Schedule:       social0 schedule ${result.id} --time "tomorrow 9am"`);
+      console.log(`  Publish now:    ${nextCommand(`social0 publish ${result.id}`)}`);
+      console.log(`  Schedule:       ${nextCommand(`social0 schedule ${result.id} --time "tomorrow 9am"`)}`);
     }
   } catch (err) {
     exitWithError(err);
@@ -198,18 +198,29 @@ export async function postEditCommand(
       const content = await promptContent();
       payload.content = content;
     }
+    // Read the time first: a bad one must not leave the text changed and the command failed.
+    const scheduledAt = opts.time ? (await scheduleTimeParser())(opts.time) : undefined;
+    let updated: PostDetail | undefined;
     if (payload.content || payload.platforms) {
-      await withSpinner("Updating post...", () => updatePost(id, payload));
+      updated = await withSpinner("Updating post...", () => updatePost(id, payload));
+      // An account can have its own text on a post; it publishes that, whatever the post's text now says.
+      const captions = (updated?.metadata?.accountCaptions ?? {}) as Record<string, unknown>;
+      const own = payload.content === undefined ? [] : (updated?.platforms ?? []).filter((p) => {
+        const caption = captions[p.connected_account_id ?? ""];
+        return typeof caption === "string" && caption.trim() !== payload.content!.trim();
+      });
+      if (own.length > 0) {
+        console.error(`Not every account gets this text: ${own.map((p) => formatPlatformName(p.platform)).join(", ")} publishes its own. Change it in the dashboard.`);
+      }
     }
-    if (opts.time) {
-      const scheduledAt = parseNaturalTime(opts.time, getTimezone());
+    if (scheduledAt) {
       const result = await withSpinner("Rescheduling...", () =>
         schedulePost(id, { scheduledAt, timezone: getTimezone() }),
       );
-      success(`Post scheduled for ${result.scheduled_at}`);
+      report(opts, `Post scheduled for ${result.scheduled_at}`, result);
       return;
     }
-    success("Post updated.");
+    report(opts, "Post updated.", updated);
   } catch (err) {
     exitWithError(err);
   }
@@ -228,7 +239,7 @@ export async function postDeleteCommand(
       if (!confirmed) return;
     }
     await withSpinner("Deleting...", () => deletePost(id));
-    success("Post deleted.");
+    report(opts, "Post deleted.", { id, deleted: true });
   } catch (err) {
     exitWithError(err);
   }
@@ -243,7 +254,8 @@ export async function postInitCommand(_opts: GlobalOptions): Promise<void> {
     metadata: {},
   };
   console.log(JSON.stringify(template, null, 2));
-  console.log("");
-  console.log("  platforms: use account IDs from `social0 accounts` (1, 2, 3...)");
-  console.log("  Save as post.json and run: social0 schedule posts.json");
+  // On stderr, so `social0 post init > post.json` is a valid file.
+  console.error("");
+  console.error("  platforms: use account IDs from `social0 accounts` (1, 2, 3...)");
+  console.error("  Save it with `social0 post init > post.json`, then run: social0 schedule post.json");
 }

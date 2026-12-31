@@ -1,3 +1,4 @@
+import { isUuid } from "./uuid.js";
 import type { ConnectedAccount, AccountAlias } from "../types/index.js";
 
 let cachedAccounts: ConnectedAccount[] = [];
@@ -19,6 +20,24 @@ export function buildAliases(accounts: ConnectedAccount[]): AccountAlias[] {
     return a.id.localeCompare(b.id);
   });
   return sorted.map((account, i) => ({ alias: i + 1, account }));
+}
+
+const PLATFORM_ALIASES: Record<string, string> = {
+  twitter: "twitter_x",
+  x: "twitter_x",
+  ig: "instagram",
+  fb: "facebook",
+  yt: "youtube",
+  li: "linkedin",
+  bsky: "bluesky",
+  pin: "pinterest",
+  masto: "mastodon",
+};
+
+/** The API's name for a platform as people type it. */
+export function normalizePlatformName(platform: string): string {
+  const name = platform.trim().toLowerCase();
+  return PLATFORM_ALIASES[name] ?? name;
 }
 
 export function formatPlatformName(platform: string): string {
@@ -58,16 +77,7 @@ export function resolvePlatformToIds(
   const list = accounts ?? cachedAccounts;
   const ids: string[] = [];
   for (const platform of platforms) {
-    const normalized = platform
-      .toLowerCase()
-      .replace(/^twitter$/, "twitter_x")
-      .replace(/^x$/, "twitter_x")
-      .replace(/^ig$/, "instagram")
-      .replace(/^fb$/, "facebook")
-      .replace(/^yt$/, "youtube")
-      .replace(/^li$/, "linkedin")
-      .replace(/^bsky$/, "bluesky")
-      .replace(/^pin$/, "pinterest");
+    const normalized = normalizePlatformName(platform);
     const matches = list.filter(
       (a) =>
         a.platform === normalized ||
@@ -98,6 +108,10 @@ export function resolveAccountRefs(
     if (!Number.isNaN(num) && Number.isInteger(num) && String(num) === ref.trim()) {
       const id = resolveAliasToId(num, list);
       if (id) ids.push(id);
+      else unmatched.push(ref);
+    } else if (isUuid(ref.trim())) {
+      const match = list.find((a) => a.id.toLowerCase() === ref.trim().toLowerCase());
+      if (match) ids.push(match.id);
       else unmatched.push(ref);
     } else {
       const platformIds = resolvePlatformToIds([ref], list);

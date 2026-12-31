@@ -62,10 +62,11 @@ export async function listInboxDms(
 
 export async function getInboxDmThread(
   conversationId: string,
-  query: { accountId: string; peerId?: string; fresh?: boolean },
+  query: { accountId: string; peerId?: string; cursor?: string; fresh?: boolean },
 ): Promise<InboxDmThread> {
   const params = new URLSearchParams({ account_id: query.accountId });
   if (query.peerId) params.set("peer_id", query.peerId);
+  if (query.cursor) params.set("cursor", query.cursor);
   if (query.fresh) params.set("fresh", "1");
   return getClient().get<InboxDmThread>(
     `/inbox/dms/${encodeURIComponent(conversationId)}?${params.toString()}`,

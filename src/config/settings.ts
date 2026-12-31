@@ -26,8 +26,8 @@ export function ensureConfigDir(): void {
   }
 }
 
+/** Only reads: with the key in SOCIAL0_API_KEY, a home folder that cannot be written (containers, CI) is fine. */
 export function loadConfig(): CliConfig {
-  ensureConfigDir();
   if (!existsSync(CONFIG_FILE)) {
     return { ...DEFAULT_CONFIG };
   }
@@ -59,10 +59,21 @@ export function setConfigValue(key: keyof CliConfig, value: string): void {
 }
 
 export function resolveApiUrl(override?: string): string {
-  const env = process.env.SOCIAL0_API_URL;
-  const config = loadConfig().apiUrl;
-  const url = override ?? env ?? config;
+  const url = override || process.env.SOCIAL0_API_URL?.trim() || loadConfig().apiUrl || DEFAULT_CONFIG.apiUrl;
   return url.replace(/\/$/, "").endsWith("/v1") ? url.replace(/\/$/, "") : `${url.replace(/\/$/, "")}/v1`;
+}
+
+let workspaceFlag: string | undefined;
+
+/** --workspace of this run. Kept apart from SOCIAL0_WORKSPACE_ID, which the next command sees as well. */
+export function useWorkspaceFlag(id: string): void {
+  workspaceFlag = id;
+  process.env.SOCIAL0_WORKSPACE_ID = id;
+}
+
+/** A command to print for the user to run next. Without the workspace it looked in the personal posts and found nothing. */
+export function nextCommand(command: string): string {
+  return workspaceFlag ? `${command} --workspace ${workspaceFlag}` : command;
 }
 
 /** Team workspace to act in: --workspace (via env) > SOCIAL0_WORKSPACE_ID > `workspaces use`. Empty = personal. */

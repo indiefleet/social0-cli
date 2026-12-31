@@ -8,10 +8,12 @@ import {
   formatAccountsTable,
   getFormat,
   confirmAction,
+  report,
 } from "./helpers.js";
 import {
-  resolveAliasToId,
+  resolveAccountRefs,
   formatPlatformName,
+  normalizePlatformName,
   setAccountCache,
 } from "../utils/aliases.js";
 import type { GlobalOptions } from "../types/index.js";
@@ -34,10 +36,11 @@ export async function accountsCommand(
         console.log("  Connect an account:");
         console.log("    social0 accounts connect linkedin");
         console.log("    social0 accounts connect instagram");
-        console.log("  X and Bluesky: https://social0.app/dashboard/connections");
+        console.log("  X, Bluesky and Mastodon: https://social0.app/dashboard/connections");
         return;
       }
-      printOutput(formatAccountsTable(aliases), format);
+      const rows = formatAccountsTable(aliases);
+      printOutput(format === "table" ? rows : rows.map((row, i) => ({ ...row, ACCOUNT_ID: aliases[i].account.id })), format);
       if (format === "table") {
         console.log("");
         console.log(chalk.dim("  Use account IDs (1, 2, 3...) or platform names when creating posts."));
@@ -49,13 +52,17 @@ export async function accountsCommand(
     if (action === "connect") {
       if (!arg) {
         console.error("Usage: social0 accounts connect <platform>");
-        const linkable = SUPPORTED_PLATFORMS.filter((p) => p !== "twitter_x" && p !== "bluesky");
+        const linkable = SUPPORTED_PLATFORMS.filter((p) => p !== "twitter_x" && p !== "bluesky" && p !== "mastodon");
         console.error(`Platforms: ${linkable.map(formatPlatformName).join(", ")}`);
-        console.error("Connect X and Bluesky at https://social0.app/dashboard/connections");
+        console.error("Connect X, Bluesky and Mastodon at https://social0.app/dashboard/connections");
         process.exit(1);
       }
-      const platform = arg.toLowerCase().replace(/^twitter$/, "twitter_x");
+      const platform = normalizePlatformName(arg);
       const result = await connectAccount(platform);
+      if (format !== "table") {
+        printOutput(result, format);
+        return;
+      }
       success("Authorization URL generated.");
       console.log("");
       console.log(result.authorization_url);
@@ -67,20 +74,20 @@ export async function accountsCommand(
     if (action === "disconnect") {
       if (!arg) {
         console.error("Usage: social0 accounts disconnect <id>");
-        console.error("  Use the numeric ID from `social0 accounts` (e.g. 1, 2, 3)");
+        console.error("  Use the ID from `social0 accounts` (1, 2, 3), the account UUID or the platform name");
         process.exit(1);
       }
       const aliases = await ensureAccounts();
-      const aliasNum = Number(arg);
-      const accountId = resolveAliasToId(aliasNum, aliases.map((a) => a.account));
-      if (!accountId) {
-        console.error(`Account ID ${arg} not found. Run \`social0 accounts\` to see available IDs.`);
-        process.exit(1);
+      // For a name, publishing picks the active account; here that would remove the one that works.
+      const named = aliases.filter((a) => a.account.platform === normalizePlatformName(arg));
+      if (named.length > 1) {
+        throw new Error(`Several ${formatPlatformName(named[0].account.platform)} accounts are connected: ${named.map((a) => `${a.alias} (${a.account.username ?? "Unknown"})`).join(", ")}. Use the account ID.`);
       }
-      const account = aliases.find((a) => a.alias === aliasNum);
-      const label = account ? formatPlatformName(account.account.platform) : arg;
+      const accountId = resolveAccountRefs([arg], aliases.map((a) => a.account))[0];
+      const account = aliases.find((a) => a.account.id === accountId);
+      const label = account ? `${formatPlatformName(account.account.platform)}${account.account.username ? ` @${account.account.username}` : ""}` : arg;
       if (!opts.yes) {
-        const confirmed = await confirmAction(`Disconnect ${label} (account #${arg})?`);
+        const confirmed = await confirmAction(`Disconnect ${label} (account ${arg})?`);
         if (!confirmed) {
           info("Cancelled.");
           return;
@@ -88,7 +95,7 @@ export async function accountsCommand(
       }
       await disconnectAccount(accountId);
       setAccountCache([]);
-      success(`Disconnected account #${arg} (${label}).`);
+      report(opts, `Disconnected account ${arg} (${label}).`, { id: accountId, disconnected: true });
       return;
     }
 

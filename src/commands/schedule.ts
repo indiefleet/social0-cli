@@ -1,9 +1,9 @@
 import { schedulePost, scheduleContent } from "../api/posts.js";
 import { success } from "../utils/output.js";
 import { exitWithError } from "../utils/errors.js";
-import { parseNaturalTime, formatScheduleHelp } from "../utils/dates.js";
+import { formatScheduleHelp } from "../utils/dates.js";
 import { resolvePostId } from "../utils/ids.js";
-import { readFileSync } from "node:fs";
+import { readFileContent } from "../utils/files.js";
 import {
   applyGlobalOptions,
   ensureAccounts,
@@ -13,6 +13,7 @@ import {
   withSpinner,
   getTimezone,
   sendBatch,
+  scheduleTimeParser,
 } from "./helpers.js";
 import { resolveAccountRefs } from "../utils/aliases.js";
 import { printOutput } from "../utils/output.js";
@@ -28,6 +29,14 @@ interface ScheduleItem {
   content: string;
   platforms: Array<string | number>;
   schedule: string;
+  media?: string[];
+  /** The names `export` and the API use. */
+  media_ids?: string[];
+  scheduled_at?: string;
+  timezone?: string;
+  scheduledAt?: string;
+  metadata?: Record<string, unknown>;
+  platform_options?: Record<string, unknown>;
 }
 
 function normalizeScheduleBatch(parsed: unknown): ScheduleItem[] {
@@ -37,6 +46,8 @@ function normalizeScheduleBatch(parsed: unknown): ScheduleItem[] {
       throw new Error("Schedule JSON must be an object or array of objects.");
     }
     const row = item as Partial<ScheduleItem>;
+    row.schedule ??= row.scheduled_at ?? row.scheduledAt;
+    row.media ??= row.media_ids;
     if (!row.content || !row.schedule || !row.platforms) {
       throw new Error(
         'Each schedule item needs "content", "platforms", and "schedule".',
@@ -54,17 +65,25 @@ export async function scheduleCommand(
   const format = getFormat(opts);
 
   try {
+    if (target && (opts.content || opts.platform?.length)) {
+      throw new Error("--content and --platform do not apply to a saved post or a file. Change it first (`social0 post edit <id>`), then schedule it.");
+    }
     if (target?.endsWith(".json")) {
-      const parsed = JSON.parse(readFileSync(target, "utf8")) as unknown;
+      if (opts.time) throw new Error("A JSON file has its own times: set \"schedule\" in each item instead of passing --time.");
+      const parsed = JSON.parse(readFileContent(target)) as unknown;
       const batch = normalizeScheduleBatch(parsed);
       const aliases = await ensureAccounts();
       // Read every item before sending any: failing on item 3 used to leave 1
       // and 2 scheduled, and fixing the file and re-running scheduled them twice.
+      const parseTime = await scheduleTimeParser();
       const payloads = batch.map((item) => ({
         content: item.content,
+        media: item.media,
+        metadata: item.metadata,
+        platform_options: item.platform_options,
         platforms: resolveAccountRefs(item.platforms.map(String), aliases.map((a) => a.account)),
-        scheduledAt: parseNaturalTime(item.schedule, getTimezone()),
-        timezone: getTimezone(),
+        scheduledAt: parseTime(item.schedule, item.timezone),
+        timezone: item.timezone ?? getTimezone(),
       }));
       const results = await sendBatch(payloads, async (payload) => {
         const result = await scheduleContent(payload);
@@ -82,7 +101,7 @@ export async function scheduleCommand(
       process.exit(1);
     }
 
-    const scheduledAt = parseNaturalTime(opts.time, getTimezone());
+    const scheduledAt = (await scheduleTimeParser())(opts.time);
 
     if (target) {
       const postId = await resolvePostId(target);
