@@ -184,6 +184,7 @@ export async function importCommand(
     schedule?: string;
     scheduled_at?: string;
     scheduledAt?: string;
+    status?: string;
     timezone?: string;
     media?: string[];
     /** The name `export` writes. */
@@ -196,7 +197,9 @@ export async function importCommand(
         `Item ${i + 1} has no "platforms". \`export\` does not include them: add the account IDs or platform names to post to.`,
       );
     }
-    const scheduleRaw = post.schedule ?? post.scheduled_at ?? post.scheduledAt;
+    // An exported draft carries the time it was planned for; importing it must not schedule it.
+    const planned = post.status === "draft" ? undefined : (post.scheduled_at ?? post.scheduledAt);
+    const scheduleRaw = post.schedule ?? planned;
     return {
       content: post.content,
       platforms: resolveAccountRefs(

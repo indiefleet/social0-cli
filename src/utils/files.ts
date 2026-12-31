@@ -128,6 +128,9 @@ export function parseMarkdownFrontMatter(content: string): {
   const known = ["schedule", "scheduled_at", "scheduledat"];
   const unread = Object.keys(fields).find((name) => !known.includes(name) && /sched|^publish[_ ]?(at|on)$|^time$|^when$/.test(name));
   if (unread) throw new Error(`\`${unread}:\` in the front matter is not read. Use \`schedule:\` for when to publish, or remove the line.`);
+  if (fields.draft === true || String(fields.status).toLowerCase() === "draft") {
+    throw new Error("The front matter says this is a draft. Remove that line to publish it, or save it in Social0 with `social0 post create`.");
+  }
   if ("tz" in fields) throw new Error("`tz:` in the front matter is not read. Use `timezone:`, or remove the line.");
   const timeField = known.find((name) => name in fields);
   if (timeField) {

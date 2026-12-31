@@ -65,6 +65,8 @@ describe("front matter", () => {
     expect(() => parse("scheduled_at:")).toThrow(/`scheduled_at:` in the front matter is empty/);
     for (const name of ["time", "scheduled", "publish_at", "schedule at", "when"]) expect(() => parse(`${name}: tomorrow`), name).toThrow(/schedule:/);
     expect(() => parse("schedule: tomorrow 9am\ntz: Asia/Tokyo")).toThrow(/timezone:/);
+    for (const mark of ["draft: true", "status: draft"]) expect(() => parse(mark)).toThrow(/is a draft/);
+    expect(parse("draft: false").content).toBe("Hi");
     expect(parse("title: x\ndate: 2020-01-01").content).toBe("Hi");
   });
 
@@ -272,4 +274,12 @@ describe("text that is not plain UTF-8", () => {
     // Windows line endings are not front matter.
     expect((await run(["publish", "-p", "linkedin"], { stdin: "Line one\r\nLine two\r\n" })).code).toBe(0);
   });
+});
+
+it("import keeps an exported draft a draft, whatever time it was planned for", async () => {
+  const item = { content: "x", platforms: ["linkedin"], status: "draft", scheduled_at: "2099-03-01T09:00:00Z" };
+  await run(["import", file("d.json", JSON.stringify(item))]);
+  expect(writes()).toEqual(["POST /posts"]);
+  await run(["import", file("d.json", JSON.stringify({ ...item, schedule: "2099-03-01 09:00" }))]);
+  expect(writes()).toEqual(["POST /posts", "POST /posts/schedule"]);
 });
