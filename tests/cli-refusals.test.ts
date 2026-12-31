@@ -283,3 +283,11 @@ it("import keeps an exported draft a draft, whatever time it was planned for", a
   await run(["import", file("d.json", JSON.stringify({ ...item, schedule: "2099-03-01 09:00" }))]);
   expect(writes()).toEqual(["POST /posts", "POST /posts/schedule"]);
 });
+
+it("post edit names the accounts that keep their own text", async () => {
+  routes[`GET /posts/${DRAFT}`] = () => ({ body: { id: DRAFT } });
+  const platforms = [{ connected_account_id: "x1", platform: "twitter_x" }, { connected_account_id: "li", platform: "linkedin" }];
+  routes[`PATCH /posts/${DRAFT}`] = () => ({ body: { id: DRAFT, platforms, metadata: { accountCaptions: { x1: "at 7pm" } } } });
+  expect((await run(["post", "edit", DRAFT, "-c", "at 8pm"])).err).toMatch(/Not every account gets this text: twitter publishes its own/);
+  expect((await run(["post", "edit", DRAFT, "-c", "at 7pm"])).err).not.toMatch(/Not every/);
+});

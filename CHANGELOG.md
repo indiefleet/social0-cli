@@ -41,6 +41,7 @@ All notable changes to `social0` will be documented in this file.
 - `schedule` refuses `--content` and `--platform` next to a saved post instead of ignoring them. JSON files take `timezone` and the names `export` and the API use
 - Dates such as `10.01.2027` are refused like `10/01/2027`, and "tomorrow 9am PST" is a day in PST
 - `import` keeps exported drafts as drafts, and `publish` refuses a file marked `draft: true`
+- `post edit` names the accounts that keep a text of their own
 - UTF-16 files are read, other encodings are refused instead of sent garbled, and front matter in piped text is refused
 - `status`, `post bulk-delete`, `webhooks test` and `doctor --json` exit with 1 when something failed. `webhooks delete` fails for an ID that does not exist
 - A 502 or 504 while publishing says the post may have gone through. Suggested next commands keep `--workspace`

@@ -29,7 +29,7 @@ import {
   formatPlatformName,
 } from "../utils/aliases.js";
 import { nextCommand } from "../config/settings.js";
-import type { GlobalOptions } from "../types/index.js";
+import type { GlobalOptions, PostDetail } from "../types/index.js";
 
 interface PostCreateOptions extends GlobalOptions {
   content?: string;
@@ -200,9 +200,18 @@ export async function postEditCommand(
     }
     // Read the time first: a bad one must not leave the text changed and the command failed.
     const scheduledAt = opts.time ? (await scheduleTimeParser())(opts.time) : undefined;
-    let updated: unknown;
+    let updated: PostDetail | undefined;
     if (payload.content || payload.platforms) {
       updated = await withSpinner("Updating post...", () => updatePost(id, payload));
+      // An account can have its own text on a post; it publishes that, whatever the post's text now says.
+      const captions = (updated?.metadata?.accountCaptions ?? {}) as Record<string, unknown>;
+      const own = payload.content === undefined ? [] : (updated?.platforms ?? []).filter((p) => {
+        const caption = captions[p.connected_account_id ?? ""];
+        return typeof caption === "string" && caption.trim() !== payload.content!.trim();
+      });
+      if (own.length > 0) {
+        console.error(`Not every account gets this text: ${own.map((p) => formatPlatformName(p.platform)).join(", ")} publishes its own. Change it in the dashboard.`);
+      }
     }
     if (scheduledAt) {
       const result = await withSpinner("Rescheduling...", () =>
